@@ -322,7 +322,7 @@
               <span id="hud-matched-shaft" class="text-[11px] font-sans px-2 py-0.5 rounded bg-slate-800 text-amber-300 hidden"></span>
             </div>
             <div id="hud-channels" class="flex flex-wrap items-center gap-3 text-[11px]">
-              <span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值顯示倍頻</span>
+              <span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>
             </div>
           </div>
 
@@ -364,13 +364,13 @@
               </h2>
             </div>
             <span id="selected-peak-summary" class="text-xs font-mono-num text-slate-500">
-              尚未選取峰值（請在上方頻譜圖點擊任一尖峰）
+              尚未選取節點（請在上方頻譜圖點擊任一尖峰或軸系參考線）
             </span>
           </div>
 
           <div id="harmonic-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs max-h-[380px] overflow-y-auto pr-1">
             <div class="col-span-full text-center py-4 text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-              點擊頻譜圖上任一尖峰，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
+              點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
             </div>
           </div>
         </section>
@@ -478,6 +478,33 @@
         return Math.max(...state.datasets.map(d => d.maxRpm));
       }
       return 6000;
+    }
+
+    /**
+     * 取得目前圖表上所有啟用中的傳動軸系參考標線（含 1X / 1R / 2R / 1T / 2T / 4T）
+     */
+    function getActiveDrivetrainMarkers() {
+      const markersList = [];
+      if (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) {
+        state.activeShaftIds.forEach(id => {
+          const shaft = DRIVETRAIN_CONFIG.find(s => s.id === id);
+          if (!shaft) return;
+          const baseRpm = state.baseEngineRpm * shaft.ratio;
+          const markers = [{ order: '1X', rpm: baseRpm, isPrimary: true }];
+          if (shaft.id === 'G') {
+            markers[0].order = '1R';
+            markers.push({ order: '2R葉片', rpm: baseRpm * 2, isPrimary: false });
+          } else if (shaft.id === 'I') {
+            markers[0].order = '1T';
+            markers.push({ order: '2T', rpm: baseRpm * 2, isPrimary: false });
+            markers.push({ order: '4T葉片', rpm: baseRpm * 4, isPrimary: false });
+          }
+          markers.forEach(m => {
+            markersList.push({ shaft, m });
+          });
+        });
+      }
+      return markersList;
     }
 
     /**
@@ -805,7 +832,7 @@
     }
 
     /**
-     * 7. D3.js 互動頻譜圖引擎（支援滾輪縮放、點擊峰值延伸至圖表全頻段滿版倍頻）
+     * 7. D3.js 互動頻譜圖引擎（支援滾輪縮放、點擊任一節點或軸系參考線顯示滿版倍頻）
      */
     let svg, gMain, gGrid, gAxes, gRefLines, gCurves, gHarmonics, gCursor;
     let xScaleOrig, xScaleCurr, yScale, zoomBehavior;
@@ -894,7 +921,7 @@
         document.getElementById('floating-tooltip').classList.add('hidden');
       });
 
-      // 點擊圖表任意峰值 -> 自動吸附局部最高點並顯示滿版倍頻
+      // 點擊圖表任一節點或軸系參考線 -> 精準鎖定該節點並顯示滿版倍頻
       overlay.on('click', function(event) {
         if (event.defaultPrevented) return;
         const [mx] = d3.pointer(event);
@@ -1030,29 +1057,12 @@
       // 繪製 Ultrasport 496 啟動中的軸系轉速參考線
       gRefLines.selectAll('*').remove();
       const activeMarkers = [];
-      if (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) {
-        state.activeShaftIds.forEach(id => {
-          const shaft = DRIVETRAIN_CONFIG.find(s => s.id === id);
-          if (!shaft) return;
-          const baseRpm = state.baseEngineRpm * shaft.ratio;
-          const markers = [{ order: '1X', rpm: baseRpm, isPrimary: true }];
-          if (shaft.id === 'G') {
-            markers[0].order = '1R';
-            markers.push({ order: '2R葉片', rpm: baseRpm * 2, isPrimary: false });
-          } else if (shaft.id === 'I') {
-            markers[0].order = '1T';
-            markers.push({ order: '2T', rpm: baseRpm * 2, isPrimary: false });
-            markers.push({ order: '4T葉片', rpm: baseRpm * 4, isPrimary: false });
-          }
-
-          markers.forEach(m => {
-            const rx = xScaleCurr(m.rpm);
-            if (rx >= 0 && rx <= innerW) {
-              activeMarkers.push({ shaft, m, rx });
-            }
-          });
-        });
-      }
+      getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
+        const rx = xScaleCurr(m.rpm);
+        if (rx >= 0 && rx <= innerW) {
+          activeMarkers.push({ shaft, m, rx });
+        }
+      });
 
       activeMarkers.sort((a, b) => a.rx - b.rx);
       activeMarkers.forEach((item, idx) => {
@@ -1108,14 +1118,14 @@
           .attr('d', lineGen);
       });
 
-      // 若已點擊鎖定峰值，繪製基準水平虛線與 0.5x ~ 圖表全頻段滿版倍頻垂直標線（3層智慧防重疊標籤）
+      // 若已點擊鎖定節點，繪製基準水平虛線與 0.5x ~ 圖表全頻段滿版倍頻垂直標線（3層智慧防重疊標籤）
       gHarmonics.selectAll('*').remove();
       if (state.selectedPeak) {
         const pk = state.selectedPeak;
         const py = yScale(pk.ips);
         const px = xScaleCurr(pk.rpm);
 
-        if (py >= 0 && py <= innerH) {
+        if (py >= 0 && py <= innerH && pk.ips > 0) {
           gHarmonics.append('line')
             .attr('x1', 0).attr('x2', innerW)
             .attr('y1', py).attr('y2', py)
@@ -1305,25 +1315,76 @@
     }
 
     /**
-     * 9. 點擊圖表峰值自動吸附並展開 0.5x ~ 圖表滿版倍頻
+     * 9. 點擊圖表節點或軸系參考線：優先精準吸附左側傳動換算器標線，並支援選取任意節點（含 0.0000 IPS）展開 0.5x ~ 圖表滿版倍頻
      */
     function handlePeakClick(mx) {
       const visibleDatasets = state.datasets.filter(d => d.visible);
       if (visibleDatasets.length === 0 || !xScaleCurr) return;
 
-      const clickRpm = xScaleCurr.invert(mx);
-      let bestCandidate = null;
-      let maxFoundIps = -1;
+      const clickRpm = Math.max(0, xScaleCurr.invert(mx));
 
-      visibleDatasets.forEach(ds => {
-        const centerIdx = Math.round(clickRpm / ds.binStep);
-        const searchRadius = 6;
+      // 步驟 1：檢查點擊位置是否靠近左側「Ultrasport 496 傳動系統轉速換算器」的任一啟用軸系標線（±10px 內）
+      let nearestMarker = null;
+      let minPixelDist = 10;
+      getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
+        const rx = xScaleCurr(m.rpm);
+        const dist = Math.abs(mx - rx);
+        if (dist <= minPixelDist) {
+          minPixelDist = dist;
+          nearestMarker = { shaft, m };
+        }
+      });
+
+      if (nearestMarker) {
+        const targetRpm = nearestMarker.m.rpm;
+        let maxIpsAtMarker = 0;
+        let matchedDs = visibleDatasets[0];
+        visibleDatasets.forEach(ds => {
+          const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
+          const pt = ds.points[idx];
+          const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+          if (ipsVal >= maxIpsAtMarker) {
+            maxIpsAtMarker = ipsVal;
+            matchedDs = ds;
+          }
+        });
+
+        state.selectedPeak = {
+          rpm: targetRpm,
+          ips: maxIpsAtMarker,
+          channelLabel: `${nearestMarker.shaft.id}·${nearestMarker.shaft.name.split(' ')[0]} ${nearestMarker.m.order}`,
+          color: nearestMarker.shaft.color
+        };
+        updateChart();
+        renderHarmonicDiagnostics();
+        return;
+      }
+
+      // 步驟 2：若未點擊在軸系參考線上，先在游標小範圍（±2 Bins）內尋找局部尖峰，否則直接精準鎖定游標所在 Bin 節點（即使 IPS 為 0）
+      let bestPeakCandidate = null;
+      let maxFoundIps = 0;
+      let exactBinCandidate = null;
+
+      visibleDatasets.forEach((ds, dsIdx) => {
+        const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(clickRpm / ds.binStep)));
+        const exactPt = ds.points[centerIdx];
+        const exactIps = exactPt.rpm < state.highpassRpm ? 0 : exactPt.ips;
+        if (dsIdx === 0 || exactIps > exactBinCandidate.ips) {
+          exactBinCandidate = {
+            rpm: exactPt.rpm,
+            ips: exactIps,
+            channelLabel: ds.label,
+            color: ds.color
+          };
+        }
+
+        const searchRadius = 2;
         for (let i = Math.max(0, centerIdx - searchRadius); i <= Math.min(ds.points.length - 1, centerIdx + searchRadius); i++) {
           const pt = ds.points[i];
           if (pt.rpm < state.highpassRpm) continue;
           if (pt.ips > maxFoundIps) {
             maxFoundIps = pt.ips;
-            bestCandidate = {
+            bestPeakCandidate = {
               rpm: pt.rpm,
               ips: pt.ips,
               channelLabel: ds.label,
@@ -1333,8 +1394,9 @@
         }
       });
 
-      if (bestCandidate && bestCandidate.ips > 0) {
-        state.selectedPeak = bestCandidate;
+      const finalSelection = bestPeakCandidate || exactBinCandidate;
+      if (finalSelection && finalSelection.rpm > 0) {
+        state.selectedPeak = finalSelection;
         updateChart();
         renderHarmonicDiagnostics();
       }
@@ -1352,10 +1414,10 @@
 
       if (!state.selectedPeak || visibleDatasets.length === 0) {
         if (cardTitle) cardTitle.textContent = '峰值倍頻分析 (0.5x ~ 圖表滿版) 與傳動部件對照表';
-        summary.textContent = '尚未選取峰值（請在上方頻譜圖點擊任一尖峰）';
+        summary.textContent = '尚未選取節點（請在上方頻譜圖點擊任一尖峰或軸系參考線）';
         grid.innerHTML = `
           <div class="col-span-full text-center py-4 text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-            點擊頻譜圖上任一尖峰，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
+            點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
           </div>
         `;
         return;
@@ -1563,7 +1625,7 @@
       document.getElementById('hud-rpm').textContent = '---';
       document.getElementById('hud-matched-shaft').classList.add('hidden');
       document.getElementById('hud-channels').innerHTML =
-        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值顯示倍頻</span>';
+        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>';
       document.getElementById('floating-tooltip').classList.add('hidden');
 
       if (gMain && zoomBehavior) {
