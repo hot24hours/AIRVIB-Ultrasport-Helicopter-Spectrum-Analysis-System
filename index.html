@@ -322,7 +322,7 @@
               <span id="hud-matched-shaft" class="text-[11px] font-sans px-2 py-0.5 rounded bg-slate-800 text-amber-300 hidden"></span>
             </div>
             <div id="hud-channels" class="flex flex-wrap items-center gap-3 text-[11px]">
-              <span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值標示滿版倍頻</span>
+              <span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值顯示倍頻</span>
             </div>
           </div>
 
@@ -382,10 +382,11 @@
               <i data-lucide="table-2" class="w-4 h-4 text-cyan-600"></i>
               <h2 class="text-xs sm:text-sm font-bold text-slate-800">高振動峰值與傳動部件對照表</h2>
             </div>
-            <div class="flex items-center gap-2 text-[11px]">
-              <span class="inline-flex items-center gap-1 text-emerald-700 font-medium"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Good &lt; 0.2 IPS</span>
-              <span class="inline-flex items-center gap-1 text-amber-700 font-medium"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Unacceptable 0.2~0.5</span>
-              <span class="inline-flex items-center gap-1 text-rose-700 font-medium"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Execrable/Warning &gt; 0.5</span>
+            <div class="flex flex-wrap items-center gap-2.5 text-[11px]">
+              <span class="inline-flex items-center gap-1 text-emerald-700 font-medium"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Excellent &lt; 0.05 IPS</span>
+              <span class="inline-flex items-center gap-1 text-teal-700 font-medium"><span class="w-2 h-2 rounded-full bg-teal-500"></span>Normal 0.05~0.10</span>
+              <span class="inline-flex items-center gap-1 text-amber-700 font-medium"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Alert 0.10~0.25</span>
+              <span class="inline-flex items-center gap-1 text-rose-700 font-medium"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Alarm &gt; 0.25</span>
             </div>
           </div>
 
@@ -497,19 +498,21 @@
     }
 
     /**
-     * 2. AIRVIB 振動等級分類器（純英文顯示）
+     * 2. 振動峰值等級分類器
+     * Excellent: < 0.05 IPS
+     * Normal:    0.05 ~ 0.10 IPS
+     * Alert:     0.10 ~ 0.25 IPS
+     * Alarm:     > 0.25 IPS
      */
-    function classifyAirvibSeverity(ips) {
-      if (ips < 0.1) {
-        return { label: 'Very Good', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-      } else if (ips < 0.2) {
-        return { label: 'Good', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' };
-      } else if (ips < 0.5) {
-        return { label: 'Unacceptable', badgeClass: 'bg-amber-50 text-amber-800 border-amber-300' };
-      } else if (ips < 1.0) {
-        return { label: 'Execrable', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300' };
+    function classifyVibrationSeverity(ips) {
+      if (ips < 0.05) {
+        return { label: 'Excellent', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      } else if (ips < 0.10) {
+        return { label: 'Normal', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' };
+      } else if (ips <= 0.25) {
+        return { label: 'Alert', badgeClass: 'bg-amber-50 text-amber-800 border-amber-300' };
       } else {
-        return { label: 'Warning', badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 font-bold' };
+        return { label: 'Alarm', badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 font-bold' };
       }
     }
 
@@ -891,7 +894,7 @@
         document.getElementById('floating-tooltip').classList.add('hidden');
       });
 
-      // 點擊圖表任意峰值 -> 自動吸附局部最高點並標示 0.5x ~ 圖表滿版倍頻
+      // 點擊圖表任意峰值 -> 自動吸附局部最高點並顯示滿版倍頻
       overlay.on('click', function(event) {
         if (event.defaultPrevented) return;
         const [mx] = d3.pointer(event);
@@ -926,7 +929,7 @@
 
       // 計算可視區間內的 Y 軸最大值
       const [xMinVis, xMaxVis] = xScaleCurr.domain();
-      let maxIps = 0.5;
+      let maxIps = 0.35;
       if (state.yMaxMode === 'auto') {
         visibleDatasets.forEach(ds => {
           ds.points.forEach(pt => {
@@ -983,25 +986,45 @@
 
       gAxes.selectAll('.domain, .tick line').attr('stroke', '#cbd5e1');
 
-      // 繪製 AIRVIB 0.20 IPS 警戒水平參考線
-      if (0.2 <= maxIps) {
-        const yWarn = yScale(0.2);
+      // 繪製 Alert (0.10 IPS) 與 Alarm (0.25 IPS) 水平警戒參考線
+      if (0.10 <= maxIps) {
+        const yAlert = yScale(0.10);
         gGrid.append('line')
           .attr('x1', 0).attr('x2', innerW)
-          .attr('y1', yWarn).attr('y2', yWarn)
-          .attr('stroke', '#f43f5e')
+          .attr('y1', yAlert).attr('y2', yAlert)
+          .attr('stroke', '#d97706')
           .attr('stroke-width', 1)
-          .attr('stroke-dasharray', '4,4')
-          .attr('opacity', 0.65);
+          .attr('stroke-dasharray', '3,3')
+          .attr('opacity', 0.6);
 
         gGrid.append('text')
           .attr('x', innerW - 6)
-          .attr('y', yWarn - 4)
+          .attr('y', yAlert - 3)
+          .attr('text-anchor', 'end')
+          .attr('fill', '#b45309')
+          .attr('font-size', '9.5px')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .text('Alert 0.10 IPS');
+      }
+
+      if (0.25 <= maxIps) {
+        const yAlarm = yScale(0.25);
+        gGrid.append('line')
+          .attr('x1', 0).attr('x2', innerW)
+          .attr('y1', yAlarm).attr('y2', yAlarm)
+          .attr('stroke', '#e11d48')
+          .attr('stroke-width', 1.1)
+          .attr('stroke-dasharray', '4,4')
+          .attr('opacity', 0.7);
+
+        gGrid.append('text')
+          .attr('x', innerW - 6)
+          .attr('y', yAlarm - 4)
           .attr('text-anchor', 'end')
           .attr('fill', '#e11d48')
-          .attr('font-size', '10px')
+          .attr('font-size', '9.5px')
           .attr('font-family', 'JetBrains Mono, monospace')
-          .text('AIRVIB 0.20 IPS Limit');
+          .text('Alarm 0.25 IPS');
       }
 
       // 繪製 Ultrasport 496 啟動中的軸系轉速參考線
@@ -1113,7 +1136,6 @@
             const isSub = order === 0.5;
             const strokeColor = isFundamental ? '#dc2626' : isSub ? '#7c3aed' : '#d97706';
 
-            // 尋找目前有足夠水平空隙的文字層級（3層錯開），過於密集時僅保留垂直標線並自動隱藏重疊文字（滾輪放大後自動顯現）
             let chosenTier = -1;
             for (let t = 0; t < 3; t++) {
               if (hx - tierLastX[t] >= 24) {
@@ -1378,21 +1400,31 @@
           : `<div class="mt-1 text-[10px] text-slate-400 truncate">無直接軸系階次</div>`;
 
         const isPrimary = o === 1;
-        const isHighAmp = maxAmpAtOrder >= 0.2;
+        const isAlarm = maxAmpAtOrder > 0.25;
+        const isAlert = maxAmpAtOrder >= 0.10 && maxAmpAtOrder <= 0.25;
+        const ampTextColor = isAlarm
+          ? 'text-rose-600'
+          : isAlert
+            ? 'text-amber-700'
+            : 'text-emerald-700';
+
         return `
           <div class="rounded-lg border p-2.5 transition ${
             isPrimary
               ? 'border-orange-300 bg-orange-50/50'
-              : isHighAmp
+              : isAlarm
                 ? 'border-rose-200 bg-rose-50/30'
-                : 'border-slate-200 bg-white'
+                : isAlert
+                  ? 'border-amber-200 bg-amber-50/30'
+                  : 'border-slate-200 bg-white'
           }">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold font-mono-num ${isPrimary ? 'text-orange-600' : 'text-slate-700'}">${o}x</span>
-              ${isHighAmp && !isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500" title="振幅 >= 0.20 IPS"></span>' : ''}
+              ${isAlarm && !isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500" title="Alarm (> 0.25 IPS)"></span>' : ''}
+              ${isAlert && !isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Alert (0.10 ~ 0.25 IPS)"></span>' : ''}
             </div>
             <div class="text-sm font-bold font-mono-num text-slate-900 mt-0.5">${Math.round(targetRpm).toLocaleString()} <span class="text-[10px] font-normal text-slate-500">RPM</span></div>
-            <div class="text-xs font-mono-num font-semibold ${isHighAmp ? 'text-rose-600' : 'text-emerald-700'}">
+            <div class="text-xs font-mono-num font-semibold ${ampTextColor}">
               ${maxAmpAtOrder.toFixed(4)} IPS
             </div>
             ${matchTag}
@@ -1402,7 +1434,7 @@
     }
 
     /**
-     * 11. 高振動峰值與傳動部件對照表（自動擷取所有顯示通道的局部顯著峰值，RPM 統一整數化顯示）
+     * 11. 高振動峰值與傳動部件對照表（依 Excellent / Normal / Alert / Alarm 四級分級，RPM 統一整數化顯示）
      */
     function updateTopPeaksTable() {
       const tbody = document.getElementById('top-peaks-tbody');
@@ -1425,7 +1457,7 @@
             pt.ips >= ds.points[i + 1].ips &&
             prev2Ok &&
             next2Ok &&
-            pt.ips >= 0.05
+            pt.ips >= 0.02
           ) {
             allPeaks.push({
               dsId: ds.id,
@@ -1443,15 +1475,21 @@
       const top10 = allPeaks.slice(0, 10);
 
       if (top10.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-500 font-sans">目前頻段內所有振動峰值皆低於 0.05 IPS（極佳狀態）</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-500 font-sans">目前頻段內所有振動峰值皆低於 0.02 IPS（Excellent 極佳狀態）</td></tr>`;
         return;
       }
 
       tbody.innerHTML = top10.map((pk, idx) => {
-        const sev = classifyAirvibSeverity(pk.ips);
+        const sev = classifyVibrationSeverity(pk.ips);
         const matches = matchFrequencyToDrivetrain(pk.rpm, 0.02);
         const locName = getChannelLocationName(pk.channel);
         const isSubSync = pk.rpm >= 100 && pk.rpm <= 450;
+
+        const ipsColorClass = pk.ips > 0.25
+          ? 'text-rose-600'
+          : pk.ips >= 0.10
+            ? 'text-amber-700'
+            : 'text-slate-900';
 
         const matchCell = matches.length > 0
           ? matches.slice(0, 2).map(m =>
@@ -1474,14 +1512,14 @@
               ${locName ? `<div class="text-[11px] text-slate-500 pl-4">${locName}</div>` : ''}
             </td>
             <td class="py-2 px-3 text-right font-bold text-slate-900">${Math.round(pk.rpm).toLocaleString()}</td>
-            <td class="py-2 px-3 text-right font-bold ${pk.ips >= 0.2 ? 'text-rose-600' : 'text-slate-900'}">${pk.ips.toFixed(4)}</td>
+            <td class="py-2 px-3 text-right font-bold ${ipsColorClass}">${pk.ips.toFixed(4)}</td>
             <td class="py-2 px-3 font-sans">
               <span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${sev.badgeClass}">${sev.label}</span>
             </td>
             <td class="py-2 px-3">${matchCell}</td>
             <td class="no-print py-2 px-3 text-center font-sans">
               <button type="button" data-focus-rpm="${pk.rpm}" data-focus-ips="${pk.ips}" data-focus-label="${pk.channelLabel}" data-focus-color="${pk.color}" class="px-2 py-1 rounded bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-semibold transition">
-                標示滿版倍頻
+                顯示倍頻
               </button>
             </td>
           </tr>
@@ -1525,7 +1563,7 @@
       document.getElementById('hud-rpm').textContent = '---';
       document.getElementById('hud-matched-shaft').classList.add('hidden');
       document.getElementById('hud-channels').innerHTML =
-        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值標示滿版倍頻</span>';
+        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊峰值顯示倍頻</span>';
       document.getElementById('floating-tooltip').classList.add('hidden');
 
       if (gMain && zoomBehavior) {
