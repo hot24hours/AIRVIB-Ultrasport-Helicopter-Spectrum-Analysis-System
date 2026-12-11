@@ -334,7 +334,7 @@
             <div class="flex flex-col items-center justify-center gap-1 text-slate-500">
               <i data-lucide="upload-cloud" class="w-5 h-5 text-cyan-600"></i>
               <span class="text-xs font-medium text-slate-700">拖曳多份 AIRVIB .TXT 檔案至此處</span>
-              <span class="text-[11px] text-slate-400">自動解析多解析度 Bin 數據與 0-6k / 0-60k RPM 範圍</span>
+              <span class="text-[11px] text-slate-400">自動解析多解析度 Bin 數據並依 CH1～CH8 由小到大排列</span>
             </div>
           </div>
 
@@ -366,6 +366,16 @@
                 <button type="button" data-zoom-preset="mid" class="zoom-preset-btn px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200">0–12,000 RPM</button>
                 <button type="button" data-zoom-preset="high" class="zoom-preset-btn px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100">0–30,000 RPM</button>
               </div>
+
+              <!-- X軸單位切換：Frequency / 階次-Main Rotor / 階次-Engine -->
+              <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="設定基準轉速後可切換為 Main Rotor 或 Engine 階次座標 (統一以 X 表示基準倍數)">
+                <span>X軸:</span>
+                <select id="xaxis-mode-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
+                  <option value="rpm" selected>Frequency</option>
+                  <option value="main-rotor">階次-Main Rotor</option>
+                  <option value="engine">階次-Engine</option>
+                </select>
+              </label>
 
               <!-- 低頻直流偏置過濾（預設關閉以完整呈現所有低頻節點） -->
               <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="可選擇是否過濾加速計極低頻積分雜訊">
@@ -401,7 +411,7 @@
           <div class="no-print px-3.5 py-1.5 bg-slate-900 text-slate-100 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num min-h-[34px]">
             <div class="flex items-center gap-3">
               <span class="text-slate-400 text-[11px] font-sans">游標即時讀值：</span>
-              <span>頻率: <strong id="hud-rpm" class="text-cyan-400">---</strong> RPM</span>
+              <span>頻率: <strong id="hud-rpm" class="text-cyan-400">---</strong> RPM<span id="hud-order-badge" class="hidden text-emerald-300 ml-1"></span></span>
               <span id="hud-matched-shaft" class="text-[11px] font-sans px-2 py-0.5 rounded bg-slate-800 text-amber-300 hidden"></span>
             </div>
             <div id="hud-channels" class="flex flex-wrap items-center gap-3 text-[11px]">
@@ -427,23 +437,23 @@
             </div>
 
             <!-- 波形避讓式浮動快顯框 -->
-            <div id="floating-tooltip" class="no-print pointer-events-none hidden absolute z-20 bg-slate-900/95 backdrop-blur-xs text-white rounded-lg px-3 py-2 shadow-xl border border-slate-700 text-xs font-mono-num max-w-[280px]">
+            <div id="floating-tooltip" class="no-print pointer-events-none hidden absolute z-20 bg-slate-900/95 backdrop-blur-xs text-white rounded-lg px-3 py-2 shadow-xl border border-slate-700 text-xs font-mono-num max-w-[300px]">
               <div class="flex items-center justify-between gap-3 border-b border-slate-700 pb-1 mb-1">
-                <span class="text-slate-400 text-[11px] font-sans">轉速</span>
-                <span class="text-cyan-400 font-bold"><span id="tt-rpm">0</span> RPM</span>
+                <span class="text-slate-400 text-[11px] font-sans">頻率 / 階次</span>
+                <span class="text-cyan-400 font-bold"><span id="tt-rpm">0</span> RPM<span id="tt-order" class="text-emerald-300 font-normal"></span></span>
               </div>
               <div id="tt-values" class="space-y-1 text-[11px]"></div>
             </div>
           </div>
         </section>
 
-        <!-- 峰值倍頻分析（0.5x ~ 圖表全頻段滿版）與傳動部件對照表 -->
-        <section id="harmonic-analysis-card" class="print-card bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
+        <!-- 峰值倍頻分析（0.5X ~ 圖表全頻段滿版）與傳動部件對照表 -->
+        <section id="harmonic-analysis-card" class="no-print print-card bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
               <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
               <h2 id="harmonic-card-title" class="text-xs sm:text-sm font-bold text-slate-800">
-                峰值倍頻分析 (0.5x ~ 圖表滿版) 與傳動部件對照表
+                峰值倍頻分析 (0.5X ~ 圖表滿版) 與傳動部件對照表
               </h2>
             </div>
             <span id="selected-peak-summary" class="text-xs font-mono-num text-slate-500">
@@ -453,7 +463,7 @@
 
           <div id="harmonic-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs max-h-[380px] overflow-y-auto pr-1">
             <div class="col-span-full text-center py-4 text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-              點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
+              點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5X 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
             </div>
           </div>
           <div id="print-harmonic-note" class="print-only hidden text-[8.5px] text-slate-500 mt-1 text-right font-mono-num"></div>
@@ -526,7 +536,7 @@
     }
 
     /**
-     * 1. Ultrasport 496 傳動鏈減速比模型
+     * 1. Ultrasport 496 傳動鏈減速比模型（所有基準倍數代號統一以 X 表示）
      */
     const DRIVETRAIN_CONFIG = [
       { id: 'A', name: 'Engine (引擎)', ratio: 1.0000, blades: 1, color: '#2563eb', note: '主動力基準 1.0000' },
@@ -535,9 +545,9 @@
       { id: 'D', name: 'Sprocket 67T (67齒皮帶輪)', ratio: 0.4360, blades: 1, color: '#4f46e5', note: '皮帶從動輪 67T' },
       { id: 'E', name: 'BGB Input Shaft (BGB輸入軸)', ratio: 0.4360, blades: 1, color: '#7c3aed', note: '斜齒輪箱輸入端' },
       { id: 'F', name: 'BGB Output Shaft (BGB輸出軸)', ratio: 0.4243, blades: 1, color: '#9333ea', note: '斜齒輪箱輸出端' },
-      { id: 'G', name: 'Main Rotor Shaft (主旋翼)', ratio: 0.1015, blades: 2, color: '#059669', note: '2片槳葉 (1R / 2R)' },
+      { id: 'G', name: 'Main Rotor Shaft (主旋翼)', ratio: 0.1015, blades: 2, color: '#059669', note: '2片槳葉 (1X / 2X)' },
       { id: 'H', name: 'TGB Drive Shaft (尾傳動軸)', ratio: 1.2732, blades: 1, color: '#c026d3', note: '高速尾傳動軸' },
-      { id: 'I', name: 'Tail Rotor Blade (尾旋翼)', ratio: 0.9747, blades: 4, color: '#db2777', note: '4片槳葉 (1T / 4T)' }
+      { id: 'I', name: 'Tail Rotor Blade (尾旋翼)', ratio: 0.9747, blades: 4, color: '#db2777', note: '4片槳葉 (1X / 4X)' }
     ];
 
     /**
@@ -550,14 +560,14 @@
 
     // 高對比工業調色盤（色盲友善區分 CH1 ~ CH8）
     const CHANNEL_COLORS = [
-      '#00bcd4', // 電光青
-      '#2563eb', // 皇家藍
-      '#e11d48', // 玫瑰紅
-      '#10b981', // 翡翠綠
-      '#8b5cf6', // 紫羅蘭
-      '#f59e0b', // 琥珀金
-      '#0f172a', // 深岩黑
-      '#ec4899'  // 洋紅
+      '#00bcd4', // CH1 電光青
+      '#2563eb', // CH2 皇家藍
+      '#e11d48', // CH3 玫瑰紅
+      '#10b981', // CH4 翡翠綠
+      '#8b5cf6', // CH5 紫羅蘭
+      '#f59e0b', // CH6 琥珀金
+      '#0f172a', // CH7 深岩黑
+      '#ec4899'  // CH8 洋紅
     ];
 
     // 全局應用程式狀態（初始化維持全空白）
@@ -567,11 +577,77 @@
       lastEditedRawValue: '',
       activeShaftIds: new Set(['A', 'G', 'I']),
       datasets: [],
+      baselineDatasetId: null,
       highpassRpm: 0,
       yMaxMode: 'auto',
+      xAxisMode: 'rpm', // 'rpm' | 'main-rotor' | 'engine'
       selectedPeak: null, // { rpm, ips, channelLabel, color }
-      currentZoomTransform: d3.zoomIdentity
+      currentZoomTransform: d3.zoomIdentity,
+      visibleRpmDomain: null // [minRpm, maxRpm] 用於跨視窗縮放同步
     };
+
+    /**
+     * 1B. 三點拋物線次頻段內插計算器（消除離散 FFT 柵欄效應衰減，提升高頻段 RPM 與 IPS 精度）
+     */
+    function interpolateSubBinPeak(points, idx) {
+      const pt = points[idx];
+      if (!pt) return { rpm: 0, ips: 0 };
+      if (idx <= 0 || idx >= points.length - 1) {
+        return { rpm: pt.rpm, ips: pt.ips };
+      }
+      const yL = points[idx - 1].ips;
+      const yC = pt.ips;
+      const yR = points[idx + 1].ips;
+      const denom = yL - 2 * yC + yR;
+      if (yC > yL && yC >= yR && Math.abs(denom) > 1e-9) {
+        const delta = Math.max(-0.5, Math.min(0.5, (0.5 * (yL - yR)) / denom));
+        const binStep = points.length > 1 ? (points[1].rpm - points[0].rpm) : 0;
+        const trueRpm = Math.max(0, pt.rpm + delta * binStep);
+        const trueIps = Math.max(yC, yC - 0.25 * (yL - yR) * delta);
+        return { rpm: trueRpm, ips: trueIps };
+      }
+      return { rpm: pt.rpm, ips: pt.ips };
+    }
+
+    /**
+     * 查詢指定頻率在特定資料集上的局部峰值振幅（支援維修前後基準比對）
+     */
+    function getDatasetAmplitudeNearRpm(ds, targetRpm) {
+      if (!ds || !ds.points || ds.points.length === 0 || targetRpm > ds.maxRpm) return 0;
+      const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
+      let bestIps = 0;
+      for (let i = Math.max(0, centerIdx - 1); i <= Math.min(ds.points.length - 1, centerIdx + 1); i++) {
+        const pt = ds.points[i];
+        if (pt.rpm < state.highpassRpm) continue;
+        if (i > 0 && i < ds.points.length - 1 && pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips) {
+          const interp = interpolateSubBinPeak(ds.points, i);
+          if (interp.ips > bestIps) bestIps = interp.ips;
+        } else if (pt.ips > bestIps) {
+          bestIps = pt.ips;
+        }
+      }
+      return bestIps;
+    }
+
+    /**
+     * 取得目前主旋翼基準 1X 轉速
+     */
+    function getMainRotor1RRpm() {
+      if (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) {
+        return state.baseEngineRpm * 0.1015;
+      }
+      return null;
+    }
+
+    /**
+     * 取得目前引擎基準 1X 轉速
+     */
+    function getEngine1ERpm() {
+      if (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) {
+        return state.baseEngineRpm;
+      }
+      return null;
+    }
 
     /**
      * 取得目前圖表全頻段上限 RPM
@@ -588,7 +664,7 @@
     }
 
     /**
-     * 取得目前圖表上所有啟用中的傳動軸系參考標線（含 1X / 1R / 2R / 1T / 2T / 4T）
+     * 取得目前圖表上所有啟用中的傳動軸系參考標線（基準倍數代號統一以 X 表示）
      */
     function getActiveDrivetrainMarkers() {
       const markersList = [];
@@ -599,12 +675,10 @@
           const baseRpm = state.baseEngineRpm * shaft.ratio;
           const markers = [{ order: '1X', rpm: baseRpm, isPrimary: true }];
           if (shaft.id === 'G') {
-            markers[0].order = '1R';
-            markers.push({ order: '2R Blade Pass', rpm: baseRpm * 2, isPrimary: false });
+            markers.push({ order: '2X Blade Pass', rpm: baseRpm * 2, isPrimary: false });
           } else if (shaft.id === 'I') {
-            markers[0].order = '1T';
-            markers.push({ order: '2T', rpm: baseRpm * 2, isPrimary: false });
-            markers.push({ order: '4T Blade Pass', rpm: baseRpm * 4, isPrimary: false });
+            markers.push({ order: '2X', rpm: baseRpm * 2, isPrimary: false });
+            markers.push({ order: '4X Blade Pass', rpm: baseRpm * 4, isPrimary: false });
           }
           markers.forEach(m => {
             markersList.push({ shaft, m });
@@ -615,7 +689,7 @@
     }
 
     /**
-     * 動態計算從 0.5x 一路延伸至圖表滿版（maxDomainRpm）的所有倍頻階次陣列
+     * 動態計算從 0.5X 一路延伸至圖表滿版（maxDomainRpm）的所有倍頻階次陣列
      */
     function getDynamicHarmonicOrders(baseRpm, maxDomainRpm) {
       if (!baseRpm || baseRpm <= 0) return [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -662,31 +736,51 @@
     }
 
     /**
-     * 3. 傳動軸系諧波自動匹配演算法（嚴格 ±2% 容差，採用完整英文組件名稱）
+     * 3. 傳動軸系諧波自動匹配演算法（所有基準倍數代號統一以 X 表示）
      */
-    function matchFrequencyToDrivetrain(targetRpm, tolerancePct = 0.02) {
+    function matchFrequencyToDrivetrain(targetRpm, customTolerancePct = null) {
       if (!targetRpm || targetRpm <= 0 || !state.baseEngineRpm || state.baseEngineRpm <= 0) return [];
       const matches = [];
-      const orders = [0.5, 1, 2, 3, 4];
+      const baseOrders = [0.5, 1, 2, 3, 4, 5, 6, 7, 8];
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const minBinStep = visibleDatasets.length > 0
+        ? Math.min(...visibleDatasets.map(d => d.binStep))
+        : 7.5;
 
       DRIVETRAIN_CONFIG.forEach(shaft => {
         const shaftBaseRpm = state.baseEngineRpm * shaft.ratio;
         const engName = getShaftEnglishName(shaft);
-        orders.forEach(order => {
+        const shaftOrders = shaft.id === 'C' ? [...baseOrders, 71] : baseOrders;
+
+        shaftOrders.forEach(order => {
           const expectedRpm = shaftBaseRpm * order;
           if (expectedRpm <= 0) return;
+
+          const tolRpm = customTolerancePct !== null
+            ? expectedRpm * customTolerancePct
+            : Math.max(minBinStep * 1.25, expectedRpm * 0.012);
+
           const diff = Math.abs(targetRpm - expectedRpm);
-          const relErr = diff / expectedRpm;
-          if (relErr <= tolerancePct) {
+          if (diff <= tolRpm) {
             let orderTag = `${order}X`;
-            if (shaft.id === 'G' && order === 1) orderTag = '1R (Main Rotor 1X)';
-            if (shaft.id === 'G' && order === 2) orderTag = '2R (Main Rotor Blade Pass)';
-            if (shaft.id === 'I' && order === 1) orderTag = '1T (Tail Rotor 1X)';
-            if (shaft.id === 'I' && order === 2) orderTag = '2T (Tail Rotor 2X)';
-            if (shaft.id === 'I' && order === 4) orderTag = '4T (Tail Rotor Blade Pass)';
+            if (shaft.id === 'C' && order === 71) {
+              orderTag = '71X (71T Belt Tooth Mesh)';
+            } else if (shaft.id === 'G' && order === 1) {
+              orderTag = '1X (Main Rotor)';
+            } else if (shaft.id === 'G' && order === 2) {
+              orderTag = '2X (Main Rotor Blade Pass)';
+            } else if (shaft.id === 'I' && order === 1) {
+              orderTag = '1X (Tail Rotor)';
+            } else if (shaft.id === 'I' && order === 2) {
+              orderTag = '2X (Tail Rotor)';
+            } else if (shaft.id === 'I' && order === 4) {
+              orderTag = '4X (Tail Rotor Blade Pass)';
+            }
+
             matches.push({
               shaftId: shaft.id,
-              shaftName: engName,
+              shaftName: shaft.id === 'C' && order === 71 ? 'Drive Belt (71T/67T)' : engName,
               fullName: shaft.name,
               order,
               orderTag,
@@ -702,7 +796,7 @@
     }
 
     /**
-     * 4. AIRVIB® .TXT 檔案解析引擎（支援多解析度 Bin 數、UTF-8/UTF-16 編碼、異常負值防呆）
+     * 4. AIRVIB® .TXT 檔案解析引擎（逐段解析 FREQUENCY / BINS 標頭、支援 UTF-8/UTF-16 與千分位格式）
      */
     function decodeAirvibBuffer(arrayBuffer) {
       const bytes = new Uint8Array(arrayBuffer);
@@ -725,29 +819,10 @@
       if (typeof rawText !== 'string' || !rawText.trim()) return [];
       const cleanedText = rawText.replace(/\uFEFF/g, '').replace(/\u0000/g, '');
       const lines = cleanedText.split(/\r?\n/);
-      let dateTime = '';
-      let maxRpm = 6000;
-      let declaredBins = null;
 
-      for (let i = 0; i < Math.min(lines.length, 60); i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        if (/DATE\s+AND\s+TIME\s*:/i.test(line)) {
-          dateTime = line.replace(/^.*?DATE\s+AND\s+TIME\s*:\s*/i, '').trim();
-        } else if (/FREQUENCY\s*:/i.test(line)) {
-          const match = line.match(/0\s*-\s*(\d+)/);
-          if (match) {
-            const parsedMax = parseInt(match[1], 10);
-            if (!isNaN(parsedMax) && parsedMax > 0) maxRpm = parsedMax;
-          }
-        } else if (/(?:LINES|SAMPLES|BINS)\s*:/i.test(line)) {
-          const binMatch = line.match(/(?:LINES|SAMPLES|BINS)\s*:\s*(\d+)/i);
-          if (binMatch) {
-            const parsedBins = parseInt(binMatch[1], 10);
-            if (!isNaN(parsedBins) && parsedBins > 0) declaredBins = parsedBins;
-          }
-        }
-      }
+      let currentDateTime = '';
+      let currentMaxRpm = 6000;
+      let currentDeclaredBins = null;
 
       const parsedChannels = [];
       let currentBlock = null;
@@ -755,6 +830,39 @@
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
+
+        if (/DATE\s+AND\s+TIME\s*:/i.test(line)) {
+          currentDateTime = line.replace(/^.*?DATE\s+AND\s+TIME\s*:\s*/i, '').trim();
+          if (currentBlock) currentBlock.dateTime = currentDateTime;
+          continue;
+        }
+        if (/FREQUENCY\s*:/i.test(line)) {
+          const normalizedFreqLine = line.replace(/,/g, '');
+          const match = normalizedFreqLine.match(/0\s*-\s*(\d+)/);
+          if (match) {
+            const parsedMax = parseInt(match[1], 10);
+            if (!isNaN(parsedMax) && parsedMax > 0) {
+              currentMaxRpm = parsedMax;
+              if (currentBlock && currentBlock.values.length === 0) {
+                currentBlock.maxRpm = currentMaxRpm;
+              }
+            }
+          }
+          continue;
+        }
+        if (/(?:LINES|SAMPLES|BINS)\s*:/i.test(line)) {
+          const binMatch = line.replace(/,/g, '').match(/(?:LINES|SAMPLES|BINS)\s*:\s*(\d+)/i);
+          if (binMatch) {
+            const parsedBins = parseInt(binMatch[1], 10);
+            if (!isNaN(parsedBins) && parsedBins > 0) {
+              currentDeclaredBins = parsedBins;
+              if (currentBlock && currentBlock.values.length === 0) {
+                currentBlock.declaredBins = currentDeclaredBins;
+              }
+            }
+          }
+          continue;
+        }
 
         const headerMatch =
           line.match(/^\[\s*MEASURE\s*:?\s*(\d+).*?CH\s*:?\s*(\d+)\s*\]/i) ||
@@ -770,6 +878,9 @@
           currentBlock = {
             measure: measureNum || 1,
             channel: channelNum || 1,
+            dateTime: currentDateTime,
+            maxRpm: currentMaxRpm,
+            declaredBins: currentDeclaredBins,
             values: []
           };
           continue;
@@ -780,7 +891,14 @@
           const num = parseFloat(numericToken);
           if (Number.isFinite(num)) {
             if (!currentBlock) {
-              currentBlock = { measure: 1, channel: 1, values: [] };
+              currentBlock = {
+                measure: 1,
+                channel: 1,
+                dateTime: currentDateTime,
+                maxRpm: currentMaxRpm,
+                declaredBins: currentDeclaredBins,
+                values: []
+              };
             }
             // 振動速度振幅 IPS 物理上必為非負值，將異常負值歸零防呆
             currentBlock.values.push(Math.max(0, num));
@@ -791,11 +909,11 @@
         parsedChannels.push(currentBlock);
       }
 
-      return parsedChannels.map((ch, idxOffset) => {
-        const actualBinCount = declaredBins && declaredBins > 0
-          ? declaredBins
+      return parsedChannels.map((ch) => {
+        const actualBinCount = ch.declaredBins && ch.declaredBins > 0
+          ? ch.declaredBins
           : (ch.values.length > 0 ? ch.values.length : 800);
-        const binStep = maxRpm / actualBinCount;
+        const binStep = ch.maxRpm / actualBinCount;
 
         const points = [];
         const len = Math.min(ch.values.length, actualBinCount);
@@ -806,28 +924,53 @@
             ips: ch.values[idx]
           });
         }
-        const colorIdx = (state.datasets.length + idxOffset) % CHANNEL_COLORS.length;
         const cleanName = fileName.replace(/\.txt$/i, '');
         return {
           id: `${cleanName}_M${ch.measure}_CH${ch.channel}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName,
           cleanName,
           measure: ch.measure,
-          label: `${cleanName} · CH${ch.channel} (0-${maxRpm / 1000}k)`,
-          dateTime,
-          maxRpm,
+          label: `${cleanName} · CH${ch.channel} (0-${ch.maxRpm / 1000}k)`,
+          dateTime: ch.dateTime,
+          maxRpm: ch.maxRpm,
           binCount: actualBinCount,
           binStep,
           channel: ch.channel,
           visible: true,
-          color: CHANNEL_COLORS[colorIdx],
+          color: CHANNEL_COLORS[(Math.max(1, ch.channel) - 1) % CHANNEL_COLORS.length],
           points
         };
       });
     }
 
     /**
-     * 5. Ultrasport 496 雙向連動轉速換算器渲染與更新（支援 Enter 鍵與失焦雙重觸發，並保留原輸入精確值）
+     * 依通道編號 CH1 -> CH8 由小到大排序所有已匯入資料集，確保圖層管理與頻譜圖順序一致
+     */
+    function sortDatasetsByChannel() {
+      state.datasets.sort((a, b) => {
+        if (a.channel !== b.channel) return a.channel - b.channel;
+        if (a.measure !== b.measure) return a.measure - b.measure;
+        return a.cleanName.localeCompare(b.cleanName, undefined, { numeric: true });
+      });
+    }
+
+    /**
+     * 實體通道無撞色調色盤分配器（確保 CH1 ~ CH8 各自擁有獨立高對比色）
+     */
+    function assignDistinctChannelColor(channelNum, usedColorsSet) {
+      const preferredColor = CHANNEL_COLORS[(Math.max(1, channelNum) - 1) % CHANNEL_COLORS.length];
+      if (!usedColorsSet.has(preferredColor)) {
+        usedColorsSet.add(preferredColor);
+        return preferredColor;
+      }
+      const unused = CHANNEL_COLORS.find(c => !usedColorsSet.has(c));
+      const chosen = unused || CHANNEL_COLORS[(Math.max(1, channelNum) - 1) % CHANNEL_COLORS.length];
+      usedColorsSet.add(chosen);
+      return chosen;
+    }
+
+    /**
+     * 5. Ultrasport 496 雙向連動轉速換算器渲染與更新
      */
     function renderDrivetrainUI() {
       const container = document.getElementById('drivetrain-list');
@@ -924,12 +1067,18 @@
     }
 
     /**
-     * 6. 通道圖層列表渲染（全面啟用 escapeHTML 防護）
+     * 6. 通道圖層列表渲染（依 CH1 ~ CH8 由小到大排列，支援基準通道標定以計算維修前後 ΔIPS 衰減率）
      */
     function renderChannelLayers() {
       const container = document.getElementById('channel-layers-list');
       const countBadge = document.getElementById('loaded-files-count');
       if (!container || !countBadge) return;
+
+      sortDatasetsByChannel();
+
+      if (state.baselineDatasetId && !state.datasets.some(d => d.id === state.baselineDatasetId)) {
+        state.baselineDatasetId = null;
+      }
 
       countBadge.textContent = `${state.datasets.length} 通道`;
 
@@ -938,6 +1087,8 @@
         return;
       }
 
+      const showBaselineBtn = state.datasets.length >= 2;
+
       container.innerHTML = state.datasets.map(ds => {
         const locName = getChannelLocationName(ds.channel);
         const safeId = escapeHTML(ds.id);
@@ -945,10 +1096,15 @@
         const safeDateTime = escapeHTML(ds.dateTime);
         const safeLocName = escapeHTML(locName);
         const safeColor = escapeHTML(ds.color);
+        const isBaseline = state.baselineDatasetId === ds.id;
 
         return `
           <div class="p-2.5 rounded-lg border transition ${
-            ds.visible ? 'bg-white border-slate-300 shadow-2xs' : 'bg-slate-50 border-slate-200 opacity-60'
+            isBaseline
+              ? 'bg-amber-50/40 border-amber-400 shadow-2xs'
+              : ds.visible
+                ? 'bg-white border-slate-300 shadow-2xs'
+                : 'bg-slate-50 border-slate-200 opacity-60'
           }">
             <div class="flex items-start justify-between gap-2">
               <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
@@ -956,9 +1112,10 @@
                 <span class="w-3 h-3 rounded-full shrink-0 mt-0.5 border border-white shadow-2xs" style="background-color: ${safeColor}"></span>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-xs font-bold text-slate-900 break-all">${safeFileName}</span>
                     <span class="text-[10px] font-mono-num font-bold px-1.5 py-0.2 rounded bg-slate-800 text-white">CH${ds.channel}</span>
+                    <span class="text-xs font-bold text-slate-900 break-all">${safeFileName}</span>
                     <span class="text-[10px] font-mono-num font-semibold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">0–${ds.maxRpm.toLocaleString()} RPM</span>
+                    ${isBaseline ? '<span class="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-500 text-white">基準線</span>' : ''}
                   </div>
                   <div class="text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     ${safeLocName ? `<span class="font-medium text-slate-700">位置: ${safeLocName}</span><span>·</span>` : ''}
@@ -967,9 +1124,20 @@
                   </div>
                 </div>
               </label>
-              <button type="button" data-remove-ds="${safeId}" class="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition shrink-0" title="移除此通道">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
+              <div class="flex items-center gap-1 shrink-0">
+                ${showBaselineBtn ? `
+                  <button type="button" data-baseline-ds="${safeId}" class="px-1.5 py-0.5 rounded text-[10px] font-semibold border transition ${
+                    isBaseline
+                      ? 'bg-amber-500 text-white border-amber-600'
+                      : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
+                  }" title="設為維修前基準通道以自動計算 ΔIPS 變化率">
+                    ${isBaseline ? '取消基準' : '設為基準'}
+                  </button>
+                ` : ''}
+                <button type="button" data-remove-ds="${safeId}" class="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition shrink-0" title="移除此通道">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
             </div>
           </div>
         `;
@@ -990,9 +1158,23 @@
         });
       });
 
+      container.querySelectorAll('[data-baseline-ds]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.baselineDs;
+          state.baselineDatasetId = state.baselineDatasetId === id ? null : id;
+          renderChannelLayers();
+          updateTopPeaksTable();
+          renderHarmonicDiagnostics();
+        });
+      });
+
       container.querySelectorAll('[data-remove-ds]').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.datasets = state.datasets.filter(d => d.id !== btn.dataset.removeDs);
+          const removedId = btn.dataset.removeDs;
+          state.datasets = state.datasets.filter(d => d.id !== removedId);
+          if (state.baselineDatasetId === removedId) {
+            state.baselineDatasetId = null;
+          }
           renderChannelLayers();
           updateChart();
           updateTopPeaksTable();
@@ -1002,11 +1184,13 @@
     }
 
     /**
-     * 7. D3.js 互動頻譜圖引擎（修復 window.resize 縮放同步 + clickDistance(5) 點擊防吞噬 + 高振動峰值呼吸燈閃爍標記）
+     * 7. D3.js 互動頻譜圖引擎（跨視窗縮放區間不變量同步 + 2D 精準節點點選 + 整數 X 軸刻度）
      */
-    let svg, gMain, gGrid, gAxes, gRefLines, gCurves, gAlertMarkers, gHarmonics, gCursor;
+    let svg, gMain, gGrid, gAxes, gRefLines, gCurves, gAlertMarkers, gHarmonics, gCursor, xAxisLabelEl;
     let xScaleOrig, xScaleCurr, yScale, zoomBehavior;
     let isSyncingZoom = false;
+    let hoverRafId = null;
+    let latestHoverCoords = null;
     const margin = { top: 54, right: 24, bottom: 42, left: 54 };
 
     function initChart() {
@@ -1014,6 +1198,8 @@
       if (!wrapper) return;
       const width = wrapper.clientWidth || 800;
       const height = wrapper.clientHeight || 450;
+      if (width < 60 || height < 60) return;
+
       const innerW = Math.max(100, width - margin.left - margin.right);
       const innerH = Math.max(100, height - margin.top - margin.bottom);
 
@@ -1056,7 +1242,7 @@
         .attr('font-weight', '600')
         .text('Amplitude (IPS)');
 
-      gMain.append('text')
+      xAxisLabelEl = gMain.append('text')
         .attr('x', innerW)
         .attr('y', innerH + 34)
         .attr('text-anchor', 'end')
@@ -1072,20 +1258,35 @@
         .attr('fill', 'transparent')
         .style('cursor', 'crosshair');
 
+      const maxDomainRpm = getMaxDomainRpm();
+      const baseScaleForResize = d3.scaleLinear().domain([0, maxDomainRpm]).range([0, innerW]);
+
+      if (Array.isArray(state.visibleRpmDomain) && state.visibleRpmDomain.length === 2) {
+        const [vMin, vMax] = state.visibleRpmDomain;
+        const clampedMin = Math.max(0, Math.min(vMin, maxDomainRpm - 1));
+        const clampedMax = Math.max(clampedMin + 1, Math.min(vMax, maxDomainRpm));
+        const span = clampedMax - clampedMin;
+        const k = Math.min(40, Math.max(1, maxDomainRpm / span));
+        const tx = -baseScaleForResize(clampedMin) * k;
+        state.currentZoomTransform = d3.zoomIdentity.translate(tx, 0).scale(k);
+      }
+
       zoomBehavior = d3.zoom()
         .scaleExtent([1, 40])
-        .clickDistance(5)
+        .clickDistance(10)
         .translateExtent([[0, 0], [innerW, innerH]])
         .extent([[0, 0], [innerW, innerH]])
         .on('zoom', (event) => {
           if (isSyncingZoom) return;
           state.currentZoomTransform = event.transform;
+          if (xScaleOrig) {
+            state.visibleRpmDomain = event.transform.rescaleX(xScaleOrig).domain();
+          }
           updateChart();
         });
 
       overlay.call(zoomBehavior);
 
-      // 修復視窗大小調整時的 D3 Zoom 內部狀態同步斷點
       if (state.currentZoomTransform && state.currentZoomTransform !== d3.zoomIdentity) {
         isSyncingZoom = true;
         overlay.call(zoomBehavior.transform, state.currentZoomTransform);
@@ -1093,19 +1294,31 @@
       }
 
       overlay.on('mousemove', function(event) {
-        const [mx, my] = d3.pointer(event);
-        handleChartHover(mx, my, innerW, innerH);
+        latestHoverCoords = d3.pointer(event);
+        if (hoverRafId === null) {
+          hoverRafId = requestAnimationFrame(() => {
+            hoverRafId = null;
+            if (latestHoverCoords) {
+              handleChartHover(latestHoverCoords[0], latestHoverCoords[1], innerW, innerH);
+            }
+          });
+        }
       });
 
       overlay.on('mouseleave', () => {
+        latestHoverCoords = null;
+        if (hoverRafId !== null) {
+          cancelAnimationFrame(hoverRafId);
+          hoverRafId = null;
+        }
         gCursor.style('display', 'none');
         document.getElementById('floating-tooltip').classList.add('hidden');
       });
 
       overlay.on('click', function(event) {
         if (event.defaultPrevented) return;
-        const [mx] = d3.pointer(event);
-        handlePeakClick(mx);
+        const [mx, my] = d3.pointer(event);
+        handlePeakClick(mx, my);
       });
 
       updateChart();
@@ -1119,17 +1332,29 @@
       const innerW = Math.max(100, width - margin.left - margin.right);
       const innerH = Math.max(100, height - margin.top - margin.bottom);
 
+      // 依 CH1 ~ CH8 排序顯示圖層
       const visibleDatasets = state.datasets.filter(d => d.visible);
       const placeholder = document.getElementById('empty-chart-placeholder');
       if (placeholder) {
-        if (visibleDatasets.length === 0) {
-          placeholder.classList.remove('hidden');
-        } else {
-          placeholder.classList.add('hidden');
-        }
+        placeholder.classList.toggle('hidden', visibleDatasets.length > 0);
       }
 
       const maxDomainRpm = getMaxDomainRpm();
+      const mainRotor1R = getMainRotor1RRpm();
+      const engine1E = getEngine1ERpm();
+
+      const useMainRotorOrder = state.xAxisMode === 'main-rotor' && mainRotor1R && mainRotor1R > 0;
+      const useEngineOrder = state.xAxisMode === 'engine' && engine1E && engine1E > 0;
+
+      if (xAxisLabelEl) {
+        if (useMainRotorOrder) {
+          xAxisLabelEl.text(`Main Rotor Order (1X = ${Math.round(mainRotor1R)} RPM)`);
+        } else if (useEngineOrder) {
+          xAxisLabelEl.text(`Engine Order (1X = ${Math.round(engine1E)} RPM)`);
+        } else {
+          xAxisLabelEl.text('Frequency (RPM)');
+        }
+      }
 
       xScaleOrig = d3.scaleLinear().domain([0, maxDomainRpm]).range([0, innerW]);
       xScaleCurr = state.currentZoomTransform.rescaleX(xScaleOrig);
@@ -1152,17 +1377,58 @@
 
       yScale = d3.scaleLinear().domain([0, maxIps]).range([innerH, 0]);
 
-      // 繪製格線與座標軸
+      // 繪製格線與座標軸（X 軸顯示數值皆以整數方式排列，階次代號統一以 X 表示）
       gGrid.selectAll('*').remove();
       gAxes.selectAll('*').remove();
 
-      const xAxis = d3.axisBottom(xScaleCurr).ticks(8).tickFormat(d3.format('d'));
+      let xTickValues = [];
+      let xTickFormatter = d3.format('d');
+
+      if (useMainRotorOrder || useEngineOrder) {
+        const unitRpm = useMainRotorOrder ? mainRotor1R : engine1E;
+        const ordMin = xMinVis / unitRpm;
+        const ordMax = xMaxVis / unitRpm;
+
+        let intOrders = d3.ticks(ordMin, ordMax, 8)
+          .map(v => Math.round(v))
+          .filter(v => v >= 0);
+        intOrders = Array.from(new Set(intOrders));
+
+        if (intOrders.length < 2) {
+          const startOrd = Math.max(0, Math.ceil(ordMin));
+          const endOrd = Math.floor(ordMax);
+          intOrders = [];
+          for (let o = startOrd; o <= endOrd; o++) {
+            intOrders.push(o);
+          }
+        }
+
+        xTickValues = intOrders
+          .map(o => o * unitRpm)
+          .filter(rpmVal => rpmVal >= xMinVis - 1e-6 && rpmVal <= xMaxVis + 1e-6);
+
+        xTickFormatter = (d) => `${Math.round(d / unitRpm)}X`;
+      } else {
+        const rawTicks = d3.ticks(xMinVis, xMaxVis, 8).map(v => Math.round(v)).filter(v => v >= 0);
+        xTickValues = Array.from(new Set(rawTicks)).filter(v => v >= xMinVis && v <= xMaxVis);
+        xTickFormatter = (d) => `${Math.round(d)}`;
+      }
+
+      const xAxis = d3.axisBottom(xScaleCurr)
+        .tickValues(xTickValues)
+        .tickFormat(xTickFormatter);
+
+      const xGridAxis = d3.axisBottom(xScaleCurr)
+        .tickValues(xTickValues)
+        .tickSize(-innerH)
+        .tickFormat('');
+
       const yAxis = d3.axisLeft(yScale).ticks(6).tickFormat(d3.format('.2f'));
 
       gGrid.append('g')
         .attr('class', 'x-grid')
         .attr('transform', `translate(0,${innerH})`)
-        .call(d3.axisBottom(xScaleCurr).ticks(8).tickSize(-innerH).tickFormat(''))
+        .call(xGridAxis)
         .selectAll('line')
         .attr('stroke', '#e2e8f0')
         .attr('stroke-dasharray', '2,2');
@@ -1253,7 +1519,6 @@
         const pillWidth = Math.max(72, labelText.length * 6.0 + 14);
         const pillX = Math.min(Math.max(2, rx - pillWidth / 2), innerW - pillWidth - 2);
 
-        // 動態分配不重疊的水平列（最多 4 層）
         let chosenRow = 0;
         for (let r = 0; r < refRowLastRightX.length; r++) {
           if (pillX >= refRowLastRightX[r] + 4) {
@@ -1295,7 +1560,7 @@
           .text(labelText);
       });
 
-      // 繪製所有啟用通道的頻譜波形曲線
+      // 繪製所有啟用通道的頻譜波形曲線（依 CH1 ~ CH8 順序）
       gCurves.selectAll('*').remove();
       const lineGen = d3.line()
         .x(d => xScaleCurr(d.rpm))
@@ -1311,24 +1576,25 @@
           .attr('d', lineGen);
       });
 
-      // 繪製高振動警戒峰值 (Alert >= 0.10 IPS / Alarm > 0.25 IPS) 呼吸燈閃爍標記與防重疊標籤
+      // 繪製高振動警戒峰值 (Alert >= 0.10 IPS / Alarm > 0.25 IPS) 呼吸燈閃爍標記與拋物線內插標籤
       gAlertMarkers.selectAll('*').remove();
       const dominantAlerts = [];
       visibleDatasets.forEach(ds => {
         for (let i = 1; i < ds.points.length - 1; i++) {
           const pt = ds.points[i];
           if (pt.rpm < state.highpassRpm || pt.rpm < xMinVis || pt.rpm > xMaxVis) continue;
-          if (pt.ips < 0.10) continue;
           const prev2Ok = i < 2 ? true : pt.ips > ds.points[i - 2].ips;
           const next2Ok = i >= ds.points.length - 2 ? true : pt.ips > ds.points[i + 2].ips;
           if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips && prev2Ok && next2Ok) {
+            const interp = interpolateSubBinPeak(ds.points, i);
+            if (interp.ips < 0.10) continue;
             dominantAlerts.push({
               channel: ds.channel,
-              rpm: pt.rpm,
-              ips: pt.ips,
-              cx: xScaleCurr(pt.rpm),
-              cy: yScale(pt.ips),
-              isAlarm: pt.ips > 0.25
+              rpm: interp.rpm,
+              ips: interp.ips,
+              cx: xScaleCurr(interp.rpm),
+              cy: yScale(interp.ips),
+              isAlarm: interp.ips > 0.25
             });
           }
         }
@@ -1342,7 +1608,6 @@
         if (pk.cx < 0 || pk.cx > innerW || pk.cy < 0 || pk.cy > innerH) return;
         const badgeColor = pk.isAlarm ? '#e11d48' : '#d97706';
 
-        // 呼吸燈外圈光暈
         gAlertMarkers.append('circle')
           .attr('class', 'peak-pulse-ring')
           .attr('cx', pk.cx)
@@ -1352,7 +1617,6 @@
           .attr('stroke', badgeColor)
           .attr('stroke-width', 2);
 
-        // 實心高對比中心標記點
         gAlertMarkers.append('circle')
           .attr('cx', pk.cx)
           .attr('cy', pk.cy)
@@ -1361,7 +1625,6 @@
           .attr('stroke', '#ffffff')
           .attr('stroke-width', 1.4);
 
-        // 防重疊數值標籤 (CHx · RPM / IPS)
         const tagText = `CH${pk.channel} ${Math.round(pk.rpm)}/${pk.ips.toFixed(2)}`;
         const boxW = tagText.length * 6.1 + 8;
         const boxH = 14;
@@ -1410,7 +1673,7 @@
         }
       });
 
-      // 若已點擊鎖定節點，繪製基準水平虛線與 0.5x ~ 圖表全頻段滿版倍頻垂直標線（3層智慧防重疊標籤）
+      // 若已點擊鎖定節點，繪製基準水平虛線與 0.5X ~ 圖表全頻段滿版倍頻垂直標線
       gHarmonics.selectAll('*').remove();
       if (state.selectedPeak) {
         const pk = state.selectedPeak;
@@ -1470,7 +1733,7 @@
                 .attr('font-size', '10px')
                 .attr('font-weight', '700')
                 .attr('font-family', 'JetBrains Mono, monospace')
-                .text(`${order}x`);
+                .text(`${order}X`);
             }
           }
         });
@@ -1488,11 +1751,13 @@
     }
 
     /**
-     * 8. 游標移動：同步更新頂部固定 HUD 與游標旁即時波形避讓式快顯框
+     * 8. 游標移動：零版面重排 rAF 節流更新頂部 HUD（依 CH1 ~ CH8 排序，倍數統一以 X 表示）與目標節點高亮
      */
     function handleChartHover(mx, my, innerW, innerH) {
       if (!xScaleCurr || !yScale) return;
       const hoverRpm = Math.max(0, xScaleCurr.invert(mx));
+      const mainRotor1R = getMainRotor1RRpm();
+      const engine1E = getEngine1ERpm();
 
       if (gCursor) {
         gCursor.style('display', null);
@@ -1501,7 +1766,20 @@
 
       document.getElementById('hud-rpm').textContent = Math.round(hoverRpm);
 
-      const matches = matchFrequencyToDrivetrain(hoverRpm, 0.02);
+      const hudOrderBadge = document.getElementById('hud-order-badge');
+      if (hudOrderBadge) {
+        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
+          hudOrderBadge.textContent = `(${(hoverRpm / engine1E).toFixed(2)}X)`;
+          hudOrderBadge.classList.remove('hidden');
+        } else if (mainRotor1R && mainRotor1R > 0) {
+          hudOrderBadge.textContent = `(${(hoverRpm / mainRotor1R).toFixed(2)}X)`;
+          hudOrderBadge.classList.remove('hidden');
+        } else {
+          hudOrderBadge.classList.add('hidden');
+        }
+      }
+
+      const matches = matchFrequencyToDrivetrain(hoverRpm);
       const matchedBadge = document.getElementById('hud-matched-shaft');
       if (matches.length > 0) {
         matchedBadge.textContent = `接近: ${matches[0].shaftId} ${matches[0].shaftName} (${matches[0].orderTag})`;
@@ -1518,21 +1796,30 @@
       if (visibleDatasets.length === 0) {
         hudChannelsEl.innerHTML = `<span class="text-slate-400 font-sans">無顯示中曲線</span>`;
         tooltipEl.classList.add('hidden');
+        gCursor.selectAll('circle.cursor-dot').remove();
         return;
       }
 
       let hudHtml = '';
       let ttHtml = '';
       let snappedDisplayRpm = Math.round(hoverRpm);
+      let nearestDotId = null;
+      let minDy = Infinity;
 
-      gCursor.selectAll('.cursor-dot').remove();
-
-      visibleDatasets.forEach((ds, dsIdx) => {
+      const activeCursorPoints = visibleDatasets.map((ds, dsIdx) => {
         const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(hoverRpm / ds.binStep)));
         const pt = ds.points[idx];
         const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
         if (dsIdx === 0) {
           snappedDisplayRpm = Math.round(pt.rpm);
+        }
+
+        const cx = xScaleCurr(pt.rpm);
+        const cy = yScale(ipsVal);
+        const dy = Math.abs(cy - my);
+        if (dy < minDy) {
+          minDy = dy;
+          nearestDotId = ds.id;
         }
 
         const safeColor = escapeHTML(ds.color);
@@ -1555,26 +1842,44 @@
           </div>
         `;
 
-        const cy = yScale(ipsVal);
-        if (cy >= 0 && cy <= innerH) {
-          gCursor.append('circle')
-            .attr('class', 'cursor-dot')
-            .attr('cx', xScaleCurr(pt.rpm))
-            .attr('cy', cy)
-            .attr('r', 3.5)
-            .attr('fill', ds.color)
-            .attr('stroke', '#ffffff')
-            .attr('stroke-width', 1.2);
-        }
+        return {
+          id: ds.id,
+          color: ds.color,
+          cx,
+          cy
+        };
       });
+
+      gCursor.selectAll('circle.cursor-dot')
+        .data(activeCursorPoints, d => d.id)
+        .join('circle')
+        .attr('class', 'cursor-dot')
+        .attr('r', d => (d.id === nearestDotId && minDy <= 28) ? 4.8 : 3.2)
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', d => (d.id === nearestDotId && minDy <= 28) ? 1.6 : 1.1)
+        .attr('fill', d => d.color)
+        .attr('cx', d => d.cx)
+        .attr('cy', d => d.cy)
+        .style('display', d => (d.cy >= 0 && d.cy <= innerH) ? null : 'none');
 
       hudChannelsEl.innerHTML = hudHtml;
       document.getElementById('tt-rpm').textContent = snappedDisplayRpm;
+      const ttOrderEl = document.getElementById('tt-order');
+      if (ttOrderEl) {
+        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
+          ttOrderEl.textContent = ` · ${(snappedDisplayRpm / engine1E).toFixed(2)}X`;
+        } else if (mainRotor1R && mainRotor1R > 0) {
+          ttOrderEl.textContent = ` · ${(snappedDisplayRpm / mainRotor1R).toFixed(2)}X`;
+        } else {
+          ttOrderEl.textContent = '';
+        }
+      }
       ttValuesEl.innerHTML = ttHtml;
 
       tooltipEl.classList.remove('hidden');
-      const ttW = tooltipEl.offsetWidth || 245;
-      const ttH = tooltipEl.offsetHeight || 72;
+
+      const ttW = 248;
+      const ttH = 34 + activeCursorPoints.length * 20;
       const cursorSvgX = margin.left + mx;
       const cursorSvgY = margin.top + my;
       const wrapperW = margin.left + innerW + margin.right;
@@ -1609,17 +1914,79 @@
     }
 
     /**
-     * 9. 點擊圖表節點或軸系參考線（與游標精確 Bin 映射 100% 同步，支援選取任意顯示數據的節點）
+     * 9. 點擊圖表數據節點或軸系參考線（2D 游標距離選取 + ±3px 局部尖峰拋物線內插，確保任意數據點皆可精準點選）
      */
-    function handlePeakClick(mx) {
+    function handlePeakClick(mx, my) {
       const visibleDatasets = state.datasets.filter(d => d.visible);
-      if (visibleDatasets.length === 0 || !xScaleCurr) return;
+      if (visibleDatasets.length === 0 || !xScaleCurr || !yScale) return;
 
       const clickRpm = Math.max(0, xScaleCurr.invert(mx));
+      const apexSnapTolRpm = Math.abs(xScaleCurr.invert(mx + 3) - xScaleCurr.invert(mx - 3)) / 2;
 
-      // 步驟 1：若點擊位置靠近左側傳動系統換算器的任一啟用軸系標線（±8px 內），優先精準鎖定該軸系頻率
+      // 步驟 1：針對每個可見通道，計算滑鼠所在位置的精確節點（若游標 ±3px 內有局部尖峰則自動吸附至拋物線頂點）
+      const channelCandidates = [];
+
+      visibleDatasets.forEach((ds) => {
+        if (!ds.points || ds.points.length === 0) return;
+
+        const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(clickRpm / ds.binStep)));
+        const exactPt = ds.points[centerIdx];
+        const exactIps = exactPt.rpm < state.highpassRpm ? 0 : exactPt.ips;
+        let chosenPt = { rpm: exactPt.rpm, ips: exactIps };
+
+        const minIdx = Math.max(1, Math.floor((clickRpm - apexSnapTolRpm) / ds.binStep));
+        const maxIdx = Math.min(ds.points.length - 2, Math.ceil((clickRpm + apexSnapTolRpm) / ds.binStep));
+
+        let bestApex = null;
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const pt = ds.points[i];
+          if (pt.rpm < state.highpassRpm) continue;
+          if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips) {
+            const interp = interpolateSubBinPeak(ds.points, i);
+            if (!bestApex || interp.ips > bestApex.ips) {
+              bestApex = interp;
+            }
+          }
+        }
+
+        if (bestApex) {
+          chosenPt = bestApex;
+        }
+
+        const cx = xScaleCurr(chosenPt.rpm);
+        const cy = yScale(chosenPt.ips);
+        const dy = typeof my === 'number' ? Math.abs(cy - my) : 0;
+        const dist2D = typeof my === 'number' ? Math.hypot(cx - mx, cy - my) : Math.abs(cx - mx);
+
+        channelCandidates.push({
+          rpm: chosenPt.rpm,
+          ips: chosenPt.ips,
+          channelLabel: ds.label,
+          color: ds.color,
+          dy,
+          dist2D
+        });
+      });
+
+      // 步驟 2：若游標靠近任一通道曲線（垂直距離 <= 28px），直接鎖定 2D 距離最接近滑鼠的通道數據點
+      const nearCurveCandidates = channelCandidates.filter(c => c.dy <= 28);
+      if (nearCurveCandidates.length > 0) {
+        nearCurveCandidates.sort((a, b) => a.dist2D - b.dist2D);
+        const picked = nearCurveCandidates[0];
+        state.selectedPeak = {
+          rpm: picked.rpm,
+          ips: picked.ips,
+          channelLabel: picked.channelLabel,
+          color: picked.color
+        };
+        updateChart();
+        renderHarmonicDiagnostics();
+        return;
+      }
+
+      // 步驟 3：若未直接點在曲線上，檢查是否點擊了啟用中的傳動軸系參考標線（±6px 內）
       let nearestMarker = null;
-      let minPixelDist = 8;
+      let minPixelDist = 6;
       getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
         const rx = xScaleCurr(m.rpm);
         const dist = Math.abs(mx - rx);
@@ -1633,9 +2000,7 @@
         const targetRpm = nearestMarker.m.rpm;
         let maxIpsAtMarker = 0;
         visibleDatasets.forEach(ds => {
-          const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
-          const pt = ds.points[idx];
-          const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+          const ipsVal = getDatasetAmplitudeNearRpm(ds, targetRpm);
           if (ipsVal >= maxIpsAtMarker) {
             maxIpsAtMarker = ipsVal;
           }
@@ -1652,87 +2017,86 @@
         return;
       }
 
-      // 步驟 2：精準鎖定游標當前吸附的 Bin 節點（與游標 HUD/快顯框讀值完全一致，取多通道中振幅最大者）
-      let exactBinCandidate = null;
-
-      visibleDatasets.forEach((ds, dsIdx) => {
-        if (!ds.points || ds.points.length === 0) return;
-        const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(clickRpm / ds.binStep)));
-        const exactPt = ds.points[centerIdx];
-        const exactIps = exactPt.rpm < state.highpassRpm ? 0 : exactPt.ips;
-        if (dsIdx === 0 || exactIps > exactBinCandidate.ips) {
-          exactBinCandidate = {
-            rpm: exactPt.rpm,
-            ips: exactIps,
-            channelLabel: ds.label,
-            color: ds.color
-          };
-        }
-      });
-
-      if (exactBinCandidate && exactBinCandidate.rpm > 0) {
-        state.selectedPeak = exactBinCandidate;
+      // 步驟 4：若點擊在空白背景區域，仍鎖定該 X 位置振幅最大的通道數據點（包含 0 RPM 節點）
+      if (channelCandidates.length > 0) {
+        channelCandidates.sort((a, b) => b.ips - a.ips);
+        const fallback = channelCandidates[0];
+        state.selectedPeak = {
+          rpm: fallback.rpm,
+          ips: fallback.ips,
+          channelLabel: fallback.channelLabel,
+          color: fallback.color
+        };
         updateChart();
         renderHarmonicDiagnostics();
       }
     }
 
     /**
-     * 10. 渲染峰值倍頻分析 (0.5x ~ 圖表全頻段滿版) 與傳動部件對照卡片（含單頁 A4 列印自動精簡收斂）
+     * 10. 渲染峰值倍頻分析 (0.5X ~ 圖表全頻段滿版) 與傳動部件對照卡片
      */
     function renderHarmonicDiagnostics() {
+      const analysisCard = document.getElementById('harmonic-analysis-card');
       const grid = document.getElementById('harmonic-grid');
       const summary = document.getElementById('selected-peak-summary');
       const cardTitle = document.getElementById('harmonic-card-title');
       const printNote = document.getElementById('print-harmonic-note');
       const visibleDatasets = state.datasets.filter(d => d.visible);
       const maxDomainRpm = getMaxDomainRpm();
+      const hasSelection = Boolean(state.selectedPeak && visibleDatasets.length > 0);
 
-      if (!state.selectedPeak || visibleDatasets.length === 0) {
-        if (cardTitle) cardTitle.textContent = '峰值倍頻分析 (0.5x ~ 圖表滿版) 與傳動部件對照表';
+      // 未選取任何峰值時，列印自動隱藏此空白卡片以節省單頁 A4 空間
+      if (analysisCard) {
+        analysisCard.classList.toggle('no-print', !hasSelection);
+      }
+
+      if (!hasSelection) {
+        if (cardTitle) cardTitle.textContent = '峰值倍頻分析 (0.5X ~ 圖表滿版) 與傳動部件對照表';
         summary.textContent = '尚未選取節點（請在上方頻譜圖點擊任一尖峰或軸系參考線）';
         if (printNote) printNote.textContent = '';
         grid.innerHTML = `
           <div class="col-span-full text-center py-4 text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-            點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5x 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
+            點擊頻譜圖上任一節點或傳動軸系標線，系統將自動從 0.5X 一路延伸計算至圖表上限滿版倍頻並比對 Ultrasport 496 傳動部件
           </div>
         `;
         return;
       }
 
       const pk = state.selectedPeak;
-      const fullOrders = getDynamicHarmonicOrders(pk.rpm, maxDomainRpm);
+      const fullOrders = pk.rpm > 0 ? getDynamicHarmonicOrders(pk.rpm, maxDomainRpm) : [1];
       const highestOrder = fullOrders[fullOrders.length - 1];
+      const baselineDs = state.baselineDatasetId
+        ? state.datasets.find(d => d.id === state.baselineDatasetId)
+        : null;
 
       if (cardTitle) {
-        cardTitle.textContent = `峰值倍頻分析 (0.5x ~ ${highestOrder}x 滿版) 與傳動部件對照表`;
+        cardTitle.textContent = `峰值倍頻分析 (0.5X ~ ${highestOrder}X 滿版) 與傳動部件對照表`;
       }
 
       const baseMatches = matchFrequencyToDrivetrain(pk.rpm);
       const baseMatchText = baseMatches.length > 0
         ? ` · 匹配部件：${escapeHTML(baseMatches[0].shaftId)} ${escapeHTML(baseMatches[0].shaftName)} (${escapeHTML(baseMatches[0].orderTag)})`
         : pk.rpm >= 100 && pk.rpm <= 450
-          ? ' · 次同步低頻模態 (< 1R)'
+          ? ' · 次同步低頻模態 (< 1X)'
           : '';
 
-      summary.innerHTML = `鎖定基頻：<strong class="text-orange-600">${Math.round(pk.rpm)} RPM</strong> (${pk.ips.toFixed(4)} IPS) · 延伸至 <strong>${highestOrder}x</strong> (${Math.round(pk.rpm * highestOrder).toLocaleString()} RPM)${baseMatchText}`;
+      summary.innerHTML = `鎖定基頻：<strong class="text-orange-600">${Math.round(pk.rpm)} RPM</strong> (${pk.ips.toFixed(4)} IPS) · 延伸至 <strong>${highestOrder}X</strong> (${Math.round(pk.rpm * highestOrder).toLocaleString()} RPM)${baseMatchText}`;
 
-      // 預先計算各倍頻振幅並標記單頁 A4 列印優先卡片（關鍵倍頻 0.5x~5x 與振幅 >= 0.05 IPS 優先保留，上限 12 張）
       const evaluatedOrders = fullOrders.map(o => {
         const targetRpm = pk.rpm * o;
         let maxAmpAtOrder = 0;
         visibleDatasets.forEach(ds => {
-          if (targetRpm <= ds.maxRpm) {
-            const idx = Math.round(targetRpm / ds.binStep);
-            for (let j = Math.max(0, idx - 1); j <= Math.min(ds.points.length - 1, idx + 1); j++) {
-              if (ds.points[j].rpm >= state.highpassRpm && ds.points[j].ips > maxAmpAtOrder) {
-                maxAmpAtOrder = ds.points[j].ips;
-              }
-            }
-          }
+          const amp = getDatasetAmplitudeNearRpm(ds, targetRpm);
+          if (amp > maxAmpAtOrder) maxAmpAtOrder = amp;
         });
+
+        let baselineAmp = null;
+        if (baselineDs && targetRpm <= baselineDs.maxRpm) {
+          baselineAmp = getDatasetAmplitudeNearRpm(baselineDs, targetRpm);
+        }
+
         const isCoreOrder = [0.5, 1, 2, 3, 4, 5].includes(o);
-        return { o, targetRpm, maxAmpAtOrder, isCoreOrder };
+        return { o, targetRpm, maxAmpAtOrder, baselineAmp, isCoreOrder };
       });
 
       const printKeepSet = new Set();
@@ -1748,17 +2112,26 @@
       const hiddenOnPrintCount = evaluatedOrders.length - printKeepSet.size;
       if (printNote) {
         printNote.textContent = hiddenOnPrintCount > 0
-          ? `* A4 單頁列印模式已自動精簡顯示關鍵基頻 (0.5x~5x) 與高振幅諧波，其餘 ${hiddenOnPrintCount} 項低幅值 (< 0.05 IPS) 高階倍頻已收斂省略。`
+          ? `* A4 單頁列印模式已自動精簡顯示關鍵基頻 (0.5X~5X) 與高振幅諧波，其餘 ${hiddenOnPrintCount} 項低幅值 (< 0.05 IPS) 高階倍頻已收斂省略。`
           : '';
       }
 
-      grid.innerHTML = evaluatedOrders.map(({ o, targetRpm, maxAmpAtOrder }) => {
-        const orderMatches = matchFrequencyToDrivetrain(targetRpm, 0.02);
+      grid.innerHTML = evaluatedOrders.map(({ o, targetRpm, maxAmpAtOrder, baselineAmp }) => {
+        const orderMatches = matchFrequencyToDrivetrain(targetRpm);
         const matchTag = orderMatches.length > 0
           ? `<div class="mt-1 text-[10px] font-semibold text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200 truncate" title="${escapeHTML(orderMatches[0].fullName)} ${escapeHTML(orderMatches[0].orderTag)}">
                ${escapeHTML(orderMatches[0].shaftId)}·${escapeHTML(orderMatches[0].shaftName)} ${escapeHTML(orderMatches[0].orderTag)}
              </div>`
           : `<div class="mt-1 text-[10px] text-slate-400 truncate">無直接軸系階次</div>`;
+
+        let deltaTag = '';
+        if (baselineAmp !== null && baselineAmp > 0.005 && maxAmpAtOrder > 0) {
+          const pctChange = ((maxAmpAtOrder - baselineAmp) / baselineAmp) * 100;
+          if (Math.abs(pctChange) >= 1) {
+            const isImproved = pctChange < 0;
+            deltaTag = `<span class="ml-1 text-[10px] font-mono-num font-bold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="相較基準線 ${baselineAmp.toFixed(4)} IPS">(${pctChange > 0 ? '+' : ''}${pctChange.toFixed(0)}%)</span>`;
+          }
+        }
 
         const isPrimary = o === 1;
         const isAlarm = maxAmpAtOrder > 0.25;
@@ -1782,13 +2155,13 @@
                   : 'border-slate-200 bg-white'
           }">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold font-mono-num ${isPrimary ? 'text-orange-600' : 'text-slate-700'}">${o}x</span>
+              <span class="text-xs font-bold font-mono-num ${isPrimary ? 'text-orange-600' : 'text-slate-700'}">${o}X</span>
               ${isAlarm && !isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500" title="Alarm (> 0.25 IPS)"></span>' : ''}
               ${isAlert && !isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Alert (0.10 ~ 0.25 IPS)"></span>' : ''}
             </div>
             <div class="text-sm font-bold font-mono-num text-slate-900 mt-0.5">${Math.round(targetRpm).toLocaleString()} <span class="text-[10px] font-normal text-slate-500">RPM</span></div>
             <div class="text-xs font-mono-num font-semibold ${ampTextColor}">
-              ${maxAmpAtOrder.toFixed(4)} IPS
+              ${maxAmpAtOrder.toFixed(4)} IPS${deltaTag}
             </div>
             ${matchTag}
           </div>
@@ -1797,11 +2170,15 @@
     }
 
     /**
-     * 11. 高振動峰值與傳動部件對照表（全面啟用 escapeHTML 防護）
+     * 11. 高振動峰值與傳動部件對照表（拋物線內插精確值 + 基準線 Δ% 變化率 + 基準倍數統一以 X 表示）
      */
     function updateTopPeaksTable() {
       const tbody = document.getElementById('top-peaks-tbody');
       const visibleDatasets = state.datasets.filter(d => d.visible);
+      const baselineDs = state.baselineDatasetId
+        ? state.datasets.find(d => d.id === state.baselineDatasetId)
+        : null;
+      const mainRotor1R = getMainRotor1RRpm();
 
       if (visibleDatasets.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400 font-sans">尚無頻譜峰值資料，請先匯入 AIRVIB .TXT 檔案</td></tr>`;
@@ -1819,22 +2196,27 @@
             pt.ips > ds.points[i - 1].ips &&
             pt.ips >= ds.points[i + 1].ips &&
             prev2Ok &&
-            next2Ok &&
-            pt.ips >= 0.02
+            next2Ok
           ) {
-            allPeaks.push({
-              dsId: ds.id,
-              channel: ds.channel,
-              channelLabel: ds.label,
-              color: ds.color,
-              rpm: pt.rpm,
-              ips: pt.ips
-            });
+            const interp = interpolateSubBinPeak(ds.points, i);
+            if (interp.ips >= 0.02) {
+              allPeaks.push({
+                dsId: ds.id,
+                channel: ds.channel,
+                channelLabel: ds.label,
+                color: ds.color,
+                rpm: interp.rpm,
+                ips: interp.ips
+              });
+            }
           }
         }
       });
 
-      allPeaks.sort((a, b) => b.ips - a.ips);
+      allPeaks.sort((a, b) => {
+        if (Math.abs(b.ips - a.ips) > 1e-9) return b.ips - a.ips;
+        return a.channel - b.channel;
+      });
       const top10 = allPeaks.slice(0, 10);
 
       if (top10.length === 0) {
@@ -1844,7 +2226,7 @@
 
       tbody.innerHTML = top10.map((pk, idx) => {
         const sev = classifyVibrationSeverity(pk.ips);
-        const matches = matchFrequencyToDrivetrain(pk.rpm, 0.02);
+        const matches = matchFrequencyToDrivetrain(pk.rpm);
         const locName = getChannelLocationName(pk.channel);
         const isSubSync = pk.rpm >= 100 && pk.rpm <= 450;
 
@@ -1858,6 +2240,24 @@
             ? 'text-amber-700'
             : 'text-slate-900';
 
+        let baselineCompareHtml = '';
+        if (baselineDs && pk.dsId !== baselineDs.id && pk.rpm <= baselineDs.maxRpm) {
+          const baseAmp = getDatasetAmplitudeNearRpm(baselineDs, pk.rpm);
+          if (baseAmp > 0.005) {
+            const pctChange = ((pk.ips - baseAmp) / baseAmp) * 100;
+            const isImproved = pctChange < 0;
+            baselineCompareHtml = `
+              <div class="text-[10px] font-semibold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="基準線振幅: ${baseAmp.toFixed(4)} IPS">
+                vs 基準: ${pctChange > 0 ? '+' : ''}${pctChange.toFixed(1)}%
+              </div>
+            `;
+          }
+        }
+
+        const orderSubHtml = (mainRotor1R && mainRotor1R > 0)
+          ? `<div class="text-[10px] text-slate-400 font-normal">${(pk.rpm / mainRotor1R).toFixed(2)}X</div>`
+          : '';
+
         const matchCell = matches.length > 0
           ? matches.slice(0, 2).map(m =>
               `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-800 font-sans text-[11px]">
@@ -1865,7 +2265,7 @@
               </span>`
             ).join('')
           : isSubSync
-            ? `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-sans text-[11px]">次同步低頻結構 / 起落架腳架模態 (&lt; 1R)</span>`
+            ? `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-sans text-[11px]">次同步低頻結構 / 起落架腳架模態 (&lt; 1X)</span>`
             : `<span class="text-slate-400 font-sans text-[11px]">結構共振 / 非軸系同步頻率</span>`;
 
         return `
@@ -1878,15 +2278,21 @@
               </div>
               ${safeLocName ? `<div class="text-[11px] text-slate-500 pl-4">${safeLocName}</div>` : ''}
             </td>
-            <td class="py-2 px-3 text-right font-bold text-slate-900">${Math.round(pk.rpm).toLocaleString()}</td>
-            <td class="py-2 px-3 text-right font-bold ${ipsColorClass}">${pk.ips.toFixed(4)}</td>
+            <td class="py-2 px-3 text-right font-bold text-slate-900">
+              <div>${Math.round(pk.rpm).toLocaleString()}</div>
+              ${orderSubHtml}
+            </td>
+            <td class="py-2 px-3 text-right font-bold ${ipsColorClass}">
+              <div>${pk.ips.toFixed(4)}</div>
+              ${baselineCompareHtml}
+            </td>
             <td class="py-2 px-3 font-sans">
               <span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${sev.badgeClass}">${escapeHTML(sev.label)}</span>
             </td>
             <td class="py-2 px-3">${matchCell}</td>
             <td class="no-print py-2 px-3 text-center font-sans">
-              <button type="button" data-focus-rpm="${pk.rpm}" data-focus-ips="${pk.ips}" data-focus-label="${safeChannelLabel}" data-focus-color="${safeColor}" class="px-2 py-1 rounded bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-semibold transition">
-                顯示倍頻
+              <button type="button" data-focus-rpm="${pk.rpm}" data-focus-ips="${pk.ips}" data-focus-label="${safeChannelLabel}" data-focus-color="${safeColor}" class="px-2.5 py-1 rounded bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-semibold transition">
+                倍頻
               </button>
             </td>
           </tr>
@@ -1913,8 +2319,10 @@
      */
     function resetSpectrumData() {
       state.datasets = [];
+      state.baselineDatasetId = null;
       state.selectedPeak = null;
       state.currentZoomTransform = d3.zoomIdentity;
+      state.visibleRpmDomain = null;
 
       const fileInput = document.getElementById('file-input');
       if (fileInput) fileInput.value = '';
@@ -1928,6 +2336,8 @@
       });
 
       document.getElementById('hud-rpm').textContent = '---';
+      const hudOrderBadge = document.getElementById('hud-order-badge');
+      if (hudOrderBadge) hudOrderBadge.classList.add('hidden');
       document.getElementById('hud-matched-shaft').classList.add('hidden');
       document.getElementById('hud-channels').innerHTML =
         '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>';
@@ -1959,6 +2369,7 @@
       state.activeShaftIds = new Set(['A', 'G', 'I']);
       state.highpassRpm = 0;
       state.yMaxMode = 'auto';
+      state.xAxisMode = 'rpm';
 
       const hpSelect = document.getElementById('highpass-select');
       if (hpSelect) hpSelect.value = '0';
@@ -1966,12 +2377,15 @@
       const ymaxSelect = document.getElementById('ymax-select');
       if (ymaxSelect) ymaxSelect.value = 'auto';
 
+      const xaxisSelect = document.getElementById('xaxis-mode-select');
+      if (xaxisSelect) xaxisSelect.value = 'rpm';
+
       renderDrivetrainUI();
       resetSpectrumData();
     }
 
     /**
-     * 13. 多檔案匯入處理器（支援 ArrayBuffer 編碼自動偵測）
+     * 13. 多檔案匯入處理器（支援 ArrayBuffer 編碼自動偵測、CH1～CH8 由小到大排序與獨立配色）
      */
     function handleFiles(fileList) {
       if (!fileList || fileList.length === 0) return;
@@ -1995,9 +2409,8 @@
         }))
       ).then(results => {
         let addedCount = 0;
-        results.forEach((channels, fileIdx) => {
-          channels.forEach((ch, chIdx) => {
-            ch.color = CHANNEL_COLORS[(state.datasets.length + addedCount + fileIdx + chIdx) % CHANNEL_COLORS.length];
+        results.forEach((channels) => {
+          channels.forEach((ch) => {
             state.datasets.push(ch);
             addedCount++;
           });
@@ -2007,7 +2420,15 @@
         if (fileInput) fileInput.value = '';
 
         if (addedCount > 0) {
+          // 依 CH1 ~ CH8 由小到大排序並依序配置獨立高對比色票
+          sortDatasetsByChannel();
+          const usedColors = new Set();
+          state.datasets.forEach(ds => {
+            ds.color = assignDistinctChannelColor(ds.channel, usedColors);
+          });
+
           state.currentZoomTransform = d3.zoomIdentity;
+          state.visibleRpmDomain = null;
           if (gMain && zoomBehavior) {
             isSyncingZoom = true;
             gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
@@ -2098,6 +2519,18 @@
         });
       });
 
+      document.getElementById('xaxis-mode-select').addEventListener('change', (e) => {
+        const mode = e.target.value;
+        if ((mode === 'main-rotor' || mode === 'engine') && !getEngine1ERpm()) {
+          alert('請先在左側「Ultrasport 496 傳動系統轉速換算器」輸入任一軸系轉速後，即可切換為階次座標。');
+          e.target.value = 'rpm';
+          state.xAxisMode = 'rpm';
+          return;
+        }
+        state.xAxisMode = mode;
+        updateChart();
+      });
+
       document.getElementById('highpass-select').addEventListener('change', (e) => {
         state.highpassRpm = parseInt(e.target.value, 10);
         updateChart();
@@ -2124,8 +2557,24 @@
         window.print();
       });
 
-      window.addEventListener('resize', () => {
-        initChart();
+      // 使用 ResizeObserver 搭配 requestAnimationFrame 節流，精準同步視窗與列印前後尺寸
+      const chartWrapper = document.getElementById('chart-wrapper');
+      if (chartWrapper && typeof ResizeObserver !== 'undefined') {
+        let resizeRaf = null;
+        const ro = new ResizeObserver(() => {
+          if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = null;
+            initChart();
+          });
+        });
+        ro.observe(chartWrapper);
+      } else {
+        window.addEventListener('resize', () => initChart());
+      }
+
+      window.addEventListener('afterprint', () => {
+        requestAnimationFrame(() => initChart());
       });
     });
   </script>
