@@ -3,11 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AIRVIB® & Ultrasport Helicopter Spectrum Analysis System</title>
+  <title>AIRVIB® &amp; Ultrasport Helicopter Spectrum Analysis System v2</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- D3.js v7 用於高精度頻譜繪圖與滑鼠滾輪動態縮放 -->
+  <!-- D3.js v7 用於高精度 2D 向量頻譜繪圖與滑鼠滾輪動態縮放 -->
   <script src="https://d3js.org/d3.v7.min.js"></script>
+  <!-- Three.js r128 與同版 OrbitControls (全球 UMD 全域版，相容單檔離線/直接開啟) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -27,7 +30,18 @@
       background-color: #fcfaf4;
     }
 
-    /* 高振動警戒峰值呼吸燈閃爍動畫 */
+    /* 移除數字輸入框預設微調箭頭 */
+    .no-spinner::-webkit-outer-spin-button,
+    .no-spinner::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    .no-spinner {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+
+    /* Top-10 最高振動峰值呼吸燈閃爍動畫 */
     @keyframes pulse-ring {
       0% {
         transform: scale(0.85);
@@ -65,7 +79,7 @@
       background: #94a3b8;
     }
 
-    /* 嚴格單頁 A4 維修檢測報告列印樣式 */
+    /* 嚴格單頁 A4 維修檢測報告列印樣式（3D 模式列印仍輸出純 2D 向量 SVG 圖表） */
     @media print {
       @page {
         size: A4 portrait;
@@ -105,6 +119,20 @@
       .print-grid-reset > * + * {
         margin-top: 5px !important;
       }
+      #left-sidebar {
+        display: block !important;
+      }
+      #chart-3d-wrapper {
+        display: none !important;
+      }
+      #viewport-stage {
+        height: 205px !important;
+        min-height: 205px !important;
+      }
+      #chart-wrapper {
+        display: block !important;
+        height: 205px !important;
+      }
       .print-card {
         box-shadow: none !important;
         border: 1px solid #cbd5e1 !important;
@@ -121,9 +149,6 @@
         break-inside: avoid !important;
         page-break-inside: avoid !important;
         margin-bottom: 5px !important;
-      }
-      #chart-wrapper {
-        height: 205px !important;
       }
       #harmonic-grid {
         max-height: none !important;
@@ -168,14 +193,14 @@
 <body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col">
 
   <!-- 頂部專業導航列 -->
-  <header class="no-print bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+  <header id="app-header" class="no-print bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
     <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400">
           <i data-lucide="activity" class="w-5 h-5"></i>
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AIRVIB® & Ultrasport Helicopter Spectrum Analysis System</h1>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AIRVIB® &amp; Ultrasport Helicopter Spectrum Analysis System</h1>
         </div>
       </div>
 
@@ -187,12 +212,12 @@
         </label>
         <input id="file-input" type="file" accept=".txt,.TXT" multiple class="hidden" />
 
-        <button id="btn-reset-spectrum" type="button" title="僅清除已匯入的頻譜波形與倍頻標記，保留工單資訊與基準轉速" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-500/40 shadow-sm transition">
+        <button id="btn-reset-spectrum" type="button" title="僅隱藏目前圖表上顯示的頻譜波形與倍頻標記，完整保留左側已載入的 .TXT 檔案清單、工單資訊與基準轉速" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-500/40 shadow-sm transition">
           <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
           <span>清除頻譜</span>
         </button>
 
-        <button id="btn-reset-all" type="button" title="全部清空重置（含工單資訊、CH1~CH8位置、轉速、濾波器與頻譜數據）" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold border border-rose-500/40 shadow-sm transition">
+        <button id="btn-reset-all" type="button" title="全部清空重置（含左側 .TXT 檔案清單、工單資訊、CH1~CH8位置、轉速、濾波器與頻譜數據）" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold border border-rose-500/40 shadow-sm transition">
           <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           <span>全部重置</span>
         </button>
@@ -206,7 +231,7 @@
   </header>
 
   <!-- 主工作區容器 -->
-  <main class="print-container max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-3 flex-1 space-y-3">
+  <main id="app-main" class="print-container max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-3 flex-1 space-y-3">
 
     <!-- 列印專用報告抬頭（平時隱藏） -->
     <div class="print-only hidden border-b-2 border-slate-900 pb-1.5 mb-1.5">
@@ -217,13 +242,13 @@
         </div>
         <div class="text-right text-[9.5px] text-slate-600 font-mono-num">
           <div>報告產出時間：<span id="print-timestamp"></span></div>
-          <div>基準引擎轉速：<span id="print-base-rpm">---</span> RPM</div>
+          <div>基準引擎轉速：<span id="print-base-rpm">---</span> RPM · 頻段：<span id="print-freq-range">0 – 6,000 RPM</span></div>
         </div>
       </div>
     </div>
 
     <!-- 檢測工單與航空器資訊列 -->
-    <section class="print-card bg-white rounded-xl shadow-sm border border-slate-200 p-3 space-y-2.5">
+    <section id="meta-info-card" class="print-card bg-white rounded-xl shadow-sm border border-slate-200 p-3 space-y-2.5">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
         <div>
           <label class="block text-slate-500 font-medium mb-0.5">航空器機號 (Reg No.)</label>
@@ -289,11 +314,11 @@
       </div>
     </section>
 
-    <!-- 核心左右雙欄分析佈局 -->
+    <!-- 核心左右雙欄分析佈局（2D / 3D 皆可一鍵切換全景檢視） -->
     <div class="print-grid-reset grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
 
       <!-- 左側控制面板（4 欄）：Ultrasport 496 傳動系統轉速換算器 + 通道圖層管理 -->
-      <aside class="lg:col-span-4 space-y-3">
+      <aside id="left-sidebar" class="lg:col-span-4 space-y-3">
 
         <!-- 卡片 1：Ultrasport 496 傳動系統轉速換算器 -->
         <section class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
@@ -303,7 +328,7 @@
               <h2 class="text-xs sm:text-sm font-bold text-slate-800">Ultrasport 496 傳動系統轉速換算器</h2>
             </div>
             <button id="btn-toggle-all-markers" type="button" class="no-print text-[11px] font-medium text-cyan-700 hover:text-cyan-800 underline">
-              清除軸向RPM標示
+              清除軸向標籤
             </button>
           </div>
 
@@ -319,14 +344,19 @@
 
         <!-- 卡片 2：AIRVIB 頻譜檔案與通道圖層管理 -->
         <section class="no-print bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <i data-lucide="layers" class="w-4 h-4 text-cyan-600"></i>
-              <h2 class="text-xs sm:text-sm font-bold text-slate-800">AIRVIB® 頻譜通道圖層管理</h2>
+          <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="layers" class="w-4 h-4 text-cyan-600 shrink-0"></i>
+              <h2 class="text-xs sm:text-sm font-bold text-slate-800 truncate">AIRVIB® 頻譜通道圖層管理</h2>
             </div>
-            <span id="loaded-files-count" class="text-[11px] font-mono-num px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
-              0 通道
-            </span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-show-all-channels" type="button" title="重新勾選並顯示左側所有已載入的通道檔案" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 transition">
+                全選
+              </button>
+              <span id="loaded-files-count" class="text-[11px] font-mono-num px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
+                0 通道
+              </span>
+            </div>
           </div>
 
           <!-- 拖曳上傳區 -->
@@ -343,32 +373,44 @@
         </section>
       </aside>
 
-      <!-- 右側主視覺診斷區（8 欄）：互動頻譜圖 + 全頻段滿版倍頻分析 + 高振動峰值對照表 -->
-      <div class="lg:col-span-8 space-y-3">
+      <!-- 右側主視覺診斷區（預設 8 欄；全景檢視模式切換為 12 欄） -->
+      <div id="main-right-col" class="lg:col-span-8 space-y-3">
 
         <!-- 主頻譜圖卡片 -->
-        <section class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-          <!-- 圖表頂部工具列 -->
+        <section id="spectrum-main-card" class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <!-- 圖表主工具列：2D/3D 切換、3D 視角、全景檢視、座標與濾波、無損匯出 -->
           <div class="no-print px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <i data-lucide="line-chart" class="w-4 h-4 text-cyan-600"></i>
-                頻譜波形分析圖 (FFT Spectrum)
-              </span>
-            </div>
-
-            <!-- 視窗縮放與濾波控制項 -->
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <!-- 快速頻段縮放按鈕 -->
-              <div class="inline-flex rounded-lg border border-slate-300 bg-white overflow-hidden">
-                <button type="button" data-zoom-preset="full" class="zoom-preset-btn px-2 py-1 text-[11px] font-semibold bg-cyan-50 text-cyan-700 hover:bg-slate-100 border-r border-slate-200">全頻段</button>
-                <button type="button" data-zoom-preset="low" class="zoom-preset-btn px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200">0–2,000 RPM</button>
-                <button type="button" data-zoom-preset="mid" class="zoom-preset-btn px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200">0–12,000 RPM</button>
-                <button type="button" data-zoom-preset="high" class="zoom-preset-btn px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100">0–30,000 RPM</button>
+            <!-- 左側：2D 向量頻譜 / 3D 瀑布圖切換 + 3D 專用預設視角 + 全景檢視 -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 shadow-2xs" role="tablist" aria-label="頻譜檢視模式">
+                <button id="btn-mode-2d" type="button" data-view-mode="2d" role="tab" aria-selected="true" title="2D 向量頻譜（滾輪縮放 · 拖曳平移 · 點擊節點顯示 0.5X~滿版倍頻）" class="view-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 text-white shadow-2xs transition">
+                  <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+                  <span>2D 向量頻譜</span>
+                </button>
+                <button id="btn-mode-3d" type="button" data-view-mode="3d" role="tab" aria-selected="false" title="3D 瀑布圖（左鍵旋轉 · 滾輪縮放 · 右鍵平移 · 點擊曲面標記倍頻）" class="view-mode-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+                  <i data-lucide="box" class="w-3.5 h-3.5"></i>
+                  <span>3D 瀑布圖</span>
+                </button>
               </div>
 
-              <!-- X軸單位切換：Frequency / 階次-Main Rotor / 階次-Engine -->
-              <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="設定基準轉速後可切換為 Main Rotor 或 Engine 階次座標 (統一以 X 表示基準倍數)">
+              <!-- 3D 專用三組預設視角 -->
+              <div id="camera-presets-group" class="hidden inline-flex rounded-lg border border-cyan-200 bg-cyan-50/60 overflow-hidden">
+                <button type="button" data-cam-preset="iso" class="cam-preset-btn px-2 py-1 text-[11px] font-bold bg-cyan-600 text-white border-r border-cyan-200 transition">立體等角</button>
+                <button type="button" data-cam-preset="front" class="cam-preset-btn px-2 py-1 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100 border-r border-cyan-200 transition">正視疊圖</button>
+                <button type="button" data-cam-preset="top" class="cam-preset-btn px-2 py-1 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100 transition">俯視通道</button>
+              </div>
+
+              <!-- 2D / 3D 共用全景檢視按鈕 -->
+              <button id="btn-toggle-panorama" type="button" aria-pressed="false" title="隱藏其他資訊方塊，僅顯示頻譜圖表與其相關選單（可按 Esc 退出）" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-cyan-300 bg-white hover:bg-cyan-50 text-cyan-700 text-[11px] font-semibold transition">
+                <i id="panorama-icon-enter" data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <i id="panorama-icon-exit" data-lucide="minimize-2" class="w-3.5 h-3.5 hidden"></i>
+                <span id="panorama-label">全景檢視</span>
+              </button>
+            </div>
+
+            <!-- 右側：X 軸單位、高通濾波、Y 軸鎖定、清除倍頻、SVG/PNG 匯出 -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="設定基準轉速後可同步切換 2D 與 3D 的 Main Rotor 或 Engine 階次座標 (統一以 X 表示)">
                 <span>X軸:</span>
                 <select id="xaxis-mode-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
                   <option value="rpm" selected>Frequency</option>
@@ -377,7 +419,6 @@
                 </select>
               </label>
 
-              <!-- 低頻直流偏置過濾（預設關閉以完整呈現所有低頻節點） -->
               <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700" title="可選擇是否過濾加速計極低頻積分雜訊">
                 <span>高通濾波:</span>
                 <select id="highpass-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
@@ -388,7 +429,6 @@
                 </select>
               </label>
 
-              <!-- Y軸上限鎖定 -->
               <label class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-700">
                 <span>Y軸:</span>
                 <select id="ymax-select" class="font-mono-num font-semibold text-slate-900 bg-transparent focus:outline-none">
@@ -400,50 +440,107 @@
                 </select>
               </label>
 
-              <!-- 清除倍頻標記按鈕 -->
               <button id="btn-clear-harmonics" type="button" class="px-2 py-1 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 text-[11px] font-semibold transition">
                 清除倍頻標記
               </button>
+
+              <div class="inline-flex rounded-lg border border-slate-300 bg-white overflow-hidden">
+                <button id="btn-export-svg" type="button" title="下載無損 2D 向量 SVG 頻譜檔" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">SVG</button>
+                <button id="btn-export-png" type="button" title="下載高解析度 PNG 圖檔（2D >= 2400px 寬度）" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition">PNG</button>
+              </div>
             </div>
           </div>
 
-          <!-- 固定位置游標即時讀值狀態列 -->
+          <!-- 9 組頻段篩選工具列 + 自訂 Min–Max RPM 輸入與套用按鈕（雙向同步 2D d3.zoom 與 3D 區間） -->
+          <div class="no-print px-3.5 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-slate-500 font-semibold shrink-0">頻段 (RPM):</span>
+              <div id="zoom-preset-group" class="inline-flex flex-wrap rounded-lg border border-slate-300 bg-white overflow-hidden">
+                <button type="button" data-zoom-preset="full" class="zoom-preset-btn px-2 py-0.5 font-semibold bg-cyan-50 text-cyan-700 hover:bg-slate-100 border-r border-slate-200 transition">全頻段</button>
+                <button type="button" data-zoom-preset="0-1k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–1k</button>
+                <button type="button" data-zoom-preset="0-2k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–2k</button>
+                <button type="button" data-zoom-preset="0-6k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–6k</button>
+                <button type="button" data-zoom-preset="0-12k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–12k</button>
+                <button type="button" data-zoom-preset="0-30k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–30k</button>
+                <button type="button" data-zoom-preset="0-60k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–60k</button>
+                <button type="button" data-zoom-preset="1k-6k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">1k–6k</button>
+                <button type="button" data-zoom-preset="6k-24k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 transition">6k–24k</button>
+              </div>
+
+              <div class="inline-flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-0.5">
+                <span class="text-slate-500">自訂:</span>
+                <input id="custom-rpm-min" type="number" min="0" step="100" placeholder="Min" class="no-spinner w-16 px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono-num text-[11px] text-slate-800 focus:outline-none focus:border-cyan-500" />
+                <span class="text-slate-400">–</span>
+                <input id="custom-rpm-max" type="number" min="1" step="100" placeholder="Max" class="no-spinner w-16 px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono-num text-[11px] text-slate-800 focus:outline-none focus:border-cyan-500" />
+                <button id="btn-apply-custom-rpm" type="button" class="px-2 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">套用</button>
+              </div>
+            </div>
+
+            <span id="active-range-badge" class="font-mono-num text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
+              範圍: 0 – 6,000 RPM
+            </span>
+          </div>
+
+          <!-- 固定位置游標即時讀值與鎖定倍頻狀態列 -->
           <div class="no-print px-3.5 py-1.5 bg-slate-900 text-slate-100 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num min-h-[34px]">
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
               <span class="text-slate-400 text-[11px] font-sans">游標即時讀值：</span>
               <span>頻率: <strong id="hud-rpm" class="text-cyan-400">---</strong> RPM<span id="hud-order-badge" class="hidden text-emerald-300 ml-1"></span></span>
               <span id="hud-matched-shaft" class="text-[11px] font-sans px-2 py-0.5 rounded bg-slate-800 text-amber-300 hidden"></span>
+              <span id="hud-harmonic-badge" class="hidden text-[11px] px-2 py-0.5 rounded bg-orange-500/20 border border-orange-400/40 text-orange-200"></span>
             </div>
             <div id="hud-channels" class="flex flex-wrap items-center gap-3 text-[11px]">
               <span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>
             </div>
           </div>
 
-          <!-- D3.js SVG 頻譜畫布容器 -->
-          <div id="chart-wrapper" class="relative w-full h-[430px] sm:h-[470px] spectrum-canvas-bg select-none overflow-hidden">
-            <svg id="spectrum-svg" class="w-full h-full block"></svg>
+          <!-- 主視覺畫布容器（2D SVG 與 3D WebGL 切換共用空間） -->
+          <div id="viewport-stage" class="relative w-full h-[430px] sm:h-[470px] spectrum-canvas-bg select-none overflow-hidden transition-all duration-200">
 
-            <!-- 尚未匯入資料時的乾淨引導提示層 -->
-            <div id="empty-chart-placeholder" class="no-print pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6">
+            <!-- 2D D3.js 無損向量頻譜容器（預設顯示；A4 列印強制顯示） -->
+            <div id="chart-wrapper" class="relative w-full h-full spectrum-canvas-bg select-none overflow-hidden">
+              <svg id="spectrum-svg" class="w-full h-full block" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision"></svg>
+            </div>
+
+            <!-- 3D Three.js 獨立通道垂直曲面瀑布圖容器（預設隱藏；A4 列印強制隱藏） -->
+            <div id="chart-3d-wrapper" class="no-print hidden relative w-full h-full spectrum-canvas-bg select-none overflow-hidden">
+              <div id="chart-3d-canvas-host" class="w-full h-full"></div>
+              <div id="webgl-fallback" class="hidden absolute inset-0 flex items-center justify-center p-6 bg-slate-50/95 z-10">
+                <div class="bg-white border border-rose-200 rounded-xl px-5 py-4 shadow-sm max-w-md text-center">
+                  <h3 class="text-sm font-bold text-rose-700 mb-1">無法啟動 3D WebGL 檢視</h3>
+                  <p id="webgl-fallback-reason" class="text-xs text-slate-600 leading-relaxed">瀏覽器目前無法載入 Three.js 或停用了 WebGL 硬體加速，請切回「2D 向量頻譜」繼續分析。</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 尚未匯入資料或已清除波形時的引導提示層 -->
+            <div id="empty-chart-placeholder" class="no-print pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6 z-10">
               <div class="bg-white/95 border border-slate-200 rounded-2xl px-6 py-5 shadow-sm max-w-md">
                 <div class="w-10 h-10 rounded-full bg-cyan-50 text-cyan-600 flex items-center justify-center mx-auto mb-2.5 border border-cyan-100">
                   <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
                 </div>
-                <h3 class="text-sm font-bold text-slate-800 mb-1">等待匯入 AIRVIB® 頻譜數據</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">
-                  請點擊右上角「<strong>匯入 AIRVIB .TXT 檔案</strong>」或直接將多個 <code class="font-mono-num text-cyan-700">.TXT</code> 檔案拖曳至左側上傳區，即可自動繪製多通道頻譜並進行全頻段滿版諧波診斷。
+                <h3 id="empty-placeholder-title" class="text-sm font-bold text-slate-800 mb-1">等待匯入 AIRVIB® 頻譜數據</h3>
+                <p id="empty-placeholder-desc" class="text-xs text-slate-500 leading-relaxed">
+                  請點擊右上角「<strong>匯入 AIRVIB .TXT 檔案</strong>」或直接將多個 <code class="font-mono-num text-cyan-700">.TXT</code> 檔案拖曳至左側上傳區，預設以無損 <strong>2D 向量頻譜</strong>顯示，並可隨時切換至 <strong>3D 瀑布圖</strong>檢視多通道空間分佈與 A～I 軸系參考線。
                 </p>
               </div>
             </div>
 
-            <!-- 波形避讓式浮動快顯框 -->
-            <div id="floating-tooltip" class="no-print pointer-events-none hidden absolute z-20 bg-slate-900/95 backdrop-blur-xs text-white rounded-lg px-3 py-2 shadow-xl border border-slate-700 text-xs font-mono-num max-w-[300px]">
+            <!-- 2D / 3D 共用避讓式浮動數值快顯框 -->
+            <div id="floating-tooltip" class="no-print pointer-events-none hidden absolute z-20 bg-slate-900/95 backdrop-blur-xs text-white rounded-lg px-3 py-2 shadow-xl border border-slate-700 text-xs font-mono-num min-w-[210px] max-w-[340px]">
               <div class="flex items-center justify-between gap-3 border-b border-slate-700 pb-1 mb-1">
-                <span class="text-slate-400 text-[11px] font-sans">頻率 / 階次</span>
+                <span id="tt-header-label" class="text-slate-400 text-[11px] font-sans">頻率 / 階次</span>
                 <span class="text-cyan-400 font-bold"><span id="tt-rpm">0</span> RPM<span id="tt-order" class="text-emerald-300 font-normal"></span></span>
               </div>
               <div id="tt-values" class="space-y-1 text-[11px]"></div>
             </div>
+          </div>
+
+          <!-- 列印專用：倍頻狀態摘要與通道圖例 -->
+          <div id="print-harmonic-summary" class="print-only hidden px-2.5 py-1 mx-2 mb-1 mt-1 rounded border border-orange-300 bg-orange-50 text-[9px] font-mono-num text-orange-900"></div>
+          <div class="print-only hidden px-2.5 pb-1.5">
+            <div class="text-[9px] font-bold text-slate-800 mb-0.5">量測通道圖例與區間最大振幅摘要</div>
+            <div id="print-channel-legend" class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[8.5px] text-slate-700"></div>
           </div>
         </section>
 
@@ -470,7 +567,7 @@
         </section>
 
         <!-- 高振動峰值與傳動部件對照表 -->
-        <section class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <section id="top-peaks-card" class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="table-2" class="no-print w-4 h-4 text-cyan-600"></i>
@@ -538,6 +635,14 @@
     /**
      * 1. Ultrasport 496 傳動鏈減速比模型（所有基準倍數代號統一以 X 表示）
      */
+    // 尾旋翼動力傳遞常數：
+    // 尾傳動軸 (H) → 尾齒輪箱輸入齒輪 (18 齒) → 尾齒輪箱輸出齒輪 (24 齒) → 尾旋翼 (I)
+    const TGB_DRIVE_SHAFT_RATIO = 1.2732;
+    const TGB_INPUT_GEAR_TEETH = 18;
+    const TGB_OUTPUT_GEAR_TEETH = 24;
+    const TGB_GEAR_RATIO = TGB_INPUT_GEAR_TEETH / TGB_OUTPUT_GEAR_TEETH; // 18 / 24 = 0.75
+    const TAIL_ROTOR_RATIO = TGB_DRIVE_SHAFT_RATIO * TGB_GEAR_RATIO; // 1.2732 × (18 / 24) = 0.9549
+
     const DRIVETRAIN_CONFIG = [
       { id: 'A', name: 'Engine (引擎)', ratio: 1.0000, blades: 1, color: '#2563eb', note: '主動力基準 1.0000' },
       { id: 'B', name: 'Reduction Gearbox (引擎減速箱)', ratio: 0.4115, blades: 1, color: '#0891b2', note: '引擎輸出端' },
@@ -546,9 +651,35 @@
       { id: 'E', name: 'BGB Input Shaft (BGB輸入軸)', ratio: 0.4360, blades: 1, color: '#7c3aed', note: '斜齒輪箱輸入端' },
       { id: 'F', name: 'BGB Output Shaft (BGB輸出軸)', ratio: 0.4243, blades: 1, color: '#9333ea', note: '斜齒輪箱輸出端' },
       { id: 'G', name: 'Main Rotor Shaft (主旋翼)', ratio: 0.1015, blades: 2, color: '#059669', note: '2片槳葉 (1X / 2X)' },
-      { id: 'H', name: 'TGB Drive Shaft (尾傳動軸)', ratio: 1.2732, blades: 1, color: '#c026d3', note: '高速尾傳動軸' },
-      { id: 'I', name: 'Tail Rotor Blade (尾旋翼)', ratio: 0.9747, blades: 4, color: '#db2777', note: '4片槳葉 (1X / 4X)' }
+      { id: 'H', name: 'TGB Drive Shaft (尾傳動軸)', ratio: TGB_DRIVE_SHAFT_RATIO, blades: 1, color: '#c026d3', note: '高速尾傳動軸 → TGB輸入(18T)' },
+      { id: 'I', name: 'Tail Rotor Blade (尾旋翼)', ratio: TAIL_ROTOR_RATIO, blades: 4, color: '#db2777', note: 'TGB 18T→24T · 4葉 (1X/4X)' }
     ];
+
+    /**
+     * 正向轉速計算（依實際動力傳遞邏輯）
+     * 尾旋翼 (I)：尾傳動軸轉速 N_H → TGB輸入齒輪(18T) → TGB輸出齒輪(24T) → N_I = N_H × (18 / 24)
+     */
+    function computeShaftRpmFromEngine(shaft, engineRpm) {
+      if (!shaft || !Number.isFinite(engineRpm) || engineRpm <= 0) return 0;
+      if (shaft.id === 'I') {
+        const tgbDriveShaftRpm = engineRpm * TGB_DRIVE_SHAFT_RATIO;
+        return tgbDriveShaftRpm * (TGB_INPUT_GEAR_TEETH / TGB_OUTPUT_GEAR_TEETH);
+      }
+      return engineRpm * shaft.ratio;
+    }
+
+    /**
+     * 反向引擎基準轉速計算（依實際動力傳遞邏輯逆推）
+     * 尾旋翼 (I)：先由輸出齒輪(24T)反推輸入齒輪/尾傳動軸 N_H = N_I × (24 / 18)，再反推引擎基準轉速 N_A = N_H / 1.2732
+     */
+    function computeEngineRpmFromShaft(shaft, shaftRpm) {
+      if (!shaft || !Number.isFinite(shaftRpm) || shaftRpm <= 0) return 0;
+      if (shaft.id === 'I') {
+        const tgbDriveShaftRpm = shaftRpm * (TGB_OUTPUT_GEAR_TEETH / TGB_INPUT_GEAR_TEETH);
+        return tgbDriveShaftRpm / TGB_DRIVE_SHAFT_RATIO;
+      }
+      return shaftRpm / shaft.ratio;
+    }
 
     /**
      * 提取組件完整英文名稱（去除後方中文括號註解）
@@ -570,8 +701,44 @@
       '#ec4899'  // CH8 洋紅
     ];
 
-    // 全局應用程式狀態（初始化維持全空白）
+    /**
+     * 深色 Tooltip / HUD 上專用的高亮通道字色對照表，確保 CH1~CH8 全數清晰可讀
+     */
+    const TOOLTIP_HIGHLIGHT_MAP = {
+      '#00bcd4': '#22d3ee',
+      '#2563eb': '#60a5fa',
+      '#e11d48': '#fb7185',
+      '#10b981': '#34d399',
+      '#8b5cf6': '#c4b5fd',
+      '#f59e0b': '#fbbf24',
+      '#0f172a': '#f8fafc',
+      '#ec4899': '#f472b6'
+    };
+
+    function getHighlightTextColor(hexColor) {
+      const key = String(hexColor || '').toLowerCase();
+      return TOOLTIP_HIGHLIGHT_MAP[key] || hexColor || '#38bdf8';
+    }
+
+    /**
+     * 擴充版頻段快捷篩選定義（RPM）
+     */
+    const FREQUENCY_PRESETS = [
+      { key: 'full', label: '全頻段', min: 0, max: null },
+      { key: '0-1k', label: '0–1k', min: 0, max: 1000 },
+      { key: '0-2k', label: '0–2k', min: 0, max: 2000 },
+      { key: '0-6k', label: '0–6k', min: 0, max: 6000 },
+      { key: '0-12k', label: '0–12k', min: 0, max: 12000 },
+      { key: '0-30k', label: '0–30k', min: 0, max: 30000 },
+      { key: '0-60k', label: '0–60k', min: 0, max: 60000 },
+      { key: '1k-6k', label: '1k–6k', min: 1000, max: 6000 },
+      { key: '6k-24k', label: '6k–24k', min: 6000, max: 24000 }
+    ];
+
+    // 全局應用程式狀態（初始化維持全空白，預設 2D 向量視圖）
     const state = {
+      viewMode: '2d', // '2d' | '3d'
+      panoramaView: false,
       baseEngineRpm: null,
       lastEditedShaftId: null,
       lastEditedRawValue: '',
@@ -583,46 +750,22 @@
       xAxisMode: 'rpm', // 'rpm' | 'main-rotor' | 'engine'
       selectedPeak: null, // { rpm, ips, channelLabel, color }
       currentZoomTransform: d3.zoomIdentity,
-      visibleRpmDomain: null // [minRpm, maxRpm] 用於跨視窗縮放同步
+      visibleRpmDomain: null, // [minRpm, maxRpm] 用於 2D/3D 跨視圖縮放同步
+      activeZoomPreset: 'full',
+      isPrinting: false
     };
 
     /**
-     * 1B. 三點拋物線次頻段內插計算器（消除離散 FFT 柵欄效應衰減，提升高頻段 RPM 與 IPS 精度）
-     */
-    function interpolateSubBinPeak(points, idx) {
-      const pt = points[idx];
-      if (!pt) return { rpm: 0, ips: 0 };
-      if (idx <= 0 || idx >= points.length - 1) {
-        return { rpm: pt.rpm, ips: pt.ips };
-      }
-      const yL = points[idx - 1].ips;
-      const yC = pt.ips;
-      const yR = points[idx + 1].ips;
-      const denom = yL - 2 * yC + yR;
-      if (yC > yL && yC >= yR && Math.abs(denom) > 1e-9) {
-        const delta = Math.max(-0.5, Math.min(0.5, (0.5 * (yL - yR)) / denom));
-        const binStep = points.length > 1 ? (points[1].rpm - points[0].rpm) : 0;
-        const trueRpm = Math.max(0, pt.rpm + delta * binStep);
-        const trueIps = Math.max(yC, yC - 0.25 * (yL - yR) * delta);
-        return { rpm: trueRpm, ips: trueIps };
-      }
-      return { rpm: pt.rpm, ips: pt.ips };
-    }
-
-    /**
-     * 查詢指定頻率在特定資料集上的局部峰值振幅（支援維修前後基準比對）
+     * 1B. 查詢指定頻率在特定資料集上的鄰近原始離散 FFT Bin 最大振幅（完全無內插）
      */
     function getDatasetAmplitudeNearRpm(ds, targetRpm) {
-      if (!ds || !ds.points || ds.points.length === 0 || targetRpm > ds.maxRpm) return 0;
+      if (!ds || !ds.points || ds.points.length === 0 || targetRpm < 0 || targetRpm > ds.maxRpm) return 0;
       const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
       let bestIps = 0;
       for (let i = Math.max(0, centerIdx - 1); i <= Math.min(ds.points.length - 1, centerIdx + 1); i++) {
         const pt = ds.points[i];
         if (pt.rpm < state.highpassRpm) continue;
-        if (i > 0 && i < ds.points.length - 1 && pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips) {
-          const interp = interpolateSubBinPeak(ds.points, i);
-          if (interp.ips > bestIps) bestIps = interp.ips;
-        } else if (pt.ips > bestIps) {
+        if (pt.ips > bestIps) {
           bestIps = pt.ips;
         }
       }
@@ -672,7 +815,7 @@
         state.activeShaftIds.forEach(id => {
           const shaft = DRIVETRAIN_CONFIG.find(s => s.id === id);
           if (!shaft) return;
-          const baseRpm = state.baseEngineRpm * shaft.ratio;
+          const baseRpm = computeShaftRpmFromEngine(shaft, state.baseEngineRpm);
           const markers = [{ order: '1X', rpm: baseRpm, isPrimary: true }];
           if (shaft.id === 'G') {
             markers.push({ order: '2X Blade Pass', rpm: baseRpm * 2, isPrimary: false });
@@ -749,7 +892,7 @@
         : 7.5;
 
       DRIVETRAIN_CONFIG.forEach(shaft => {
-        const shaftBaseRpm = state.baseEngineRpm * shaft.ratio;
+        const shaftBaseRpm = computeShaftRpmFromEngine(shaft, state.baseEngineRpm);
         const engName = getShaftEnglishName(shaft);
         const shaftOrders = shaft.id === 'C' ? [...baseOrders, 71] : baseOrders;
 
@@ -972,6 +1115,300 @@
     /**
      * 5. Ultrasport 496 雙向連動轉速換算器渲染與更新
      */
+
+    function getActiveVisibleRpmRange() {
+      const maxDomainRpm = getMaxDomainRpm();
+      if (Array.isArray(state.visibleRpmDomain) && state.visibleRpmDomain.length === 2) {
+        const minRpm = Math.max(0, Math.min(state.visibleRpmDomain[0], maxDomainRpm - 1));
+        const maxRpm = Math.max(minRpm + 1, Math.min(state.visibleRpmDomain[1], maxDomainRpm));
+        return [minRpm, maxRpm];
+      }
+      return [0, maxDomainRpm];
+    }
+
+    function computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis) {
+      if (state.yMaxMode !== 'auto') {
+        return Math.max(0.05, parseFloat(state.yMaxMode) || 1.0);
+      }
+      let maxIps = 0.35;
+      visibleDatasets.forEach(ds => {
+        for (let i = 0; i < ds.points.length; i++) {
+          const pt = ds.points[i];
+          if (pt.rpm >= Math.max(state.highpassRpm, xMinVis) && pt.rpm <= xMaxVis) {
+            if (pt.ips > maxIps) maxIps = pt.ips;
+          }
+        }
+      });
+      return maxIps * 1.18;
+    }
+
+    /**
+     * 依當前顯示範圍 [xMinVis, xMaxVis] 擷取單一通道前 N 個峰值（由大至小排序，含最小間隔抑制）
+     * - 直接採用原始量測 FFT Bin (pt.rpm, pt.ips)，確保 2D / 3D 標記與波形頂點及游標讀值 100% 一致
+     */
+    function extractTopPeaksInWindow(ds, xMinVis, xMaxVis, limit = 10) {
+      const pts = ds.points;
+      if (!pts || pts.length < 3) return [];
+
+      const effMin = Math.max(state.highpassRpm, xMinVis);
+      const spanX = Math.max(1, xMaxVis - xMinVis);
+      if (effMin >= xMaxVis) return [];
+
+      const candidates = [];
+      for (let i = 1; i < pts.length - 1; i++) {
+        const pt = pts[i];
+        if (pt.rpm < effMin || pt.rpm > xMaxVis) continue;
+        if (!Number.isFinite(pt.ips) || pt.ips <= 1e-6) continue;
+        if (pt.ips > pts[i - 1].ips && pt.ips >= pts[i + 1].ips) {
+          candidates.push({
+            bin: pt.bin !== undefined ? pt.bin : i,
+            rpm: pt.rpm,
+            ips: pt.ips
+          });
+        }
+      }
+
+      if (candidates.length === 0) return [];
+      candidates.sort((a, b) => (b.ips - a.ips) || (a.rpm - b.rpm));
+
+      const primarySep = Math.max(ds.binStep * 2.5, spanX * 0.015);
+      const fallbackSep = Math.max(ds.binStep * 1.9, 1e-6);
+      const selected = [];
+      const usedIdx = new Set();
+
+      // 第一輪：優先篩選具備足夠間距的主峰，避免旁瓣搶佔名額
+      for (let i = 0; i < candidates.length && selected.length < limit; i++) {
+        const cand = candidates[i];
+        if (selected.every(p => Math.abs(cand.rpm - p.rpm) >= primarySep)) {
+          selected.push(cand);
+          usedIdx.add(i);
+        }
+      }
+
+      // 第二輪：若未滿 limit，放寬間距補齊其餘真實局部極大值
+      if (selected.length < limit) {
+        for (let i = 0; i < candidates.length && selected.length < limit; i++) {
+          if (usedIdx.has(i)) continue;
+          const cand = candidates[i];
+          if (selected.every(p => Math.abs(cand.rpm - p.rpm) >= fallbackSep)) {
+            selected.push(cand);
+            usedIdx.add(i);
+          }
+        }
+      }
+
+      selected.sort((a, b) => (b.ips - a.ips) || (a.rpm - b.rpm));
+      return selected.map((pk, idx) => ({
+        rank: idx + 1,
+        bin: pk.bin,
+        rpm: pk.rpm,
+        ips: pk.ips
+      }));
+    }
+
+    /**
+     * 2D 多通道全域 Top-N 峰值篩選：
+     * 1. 先對每個可見通道套用與 3D 完全相同的 extractTopPeaksInWindow()（兩輪間距抑制、真實局部極大值）
+     * 2. 將所有通道候選峰值匯總，依振幅 IPS 由大至小排序（同值依通道編號、RPM 決定），取當前圖表最高的 N 個峰值並重新編號 1..N
+     */
+    function extractGlobalTopPeaksInWindow(datasets, xMinVis, xMaxVis, limit = 10) {
+      if (!Array.isArray(datasets) || datasets.length === 0) return [];
+      const pooled = [];
+
+      datasets.forEach(ds => {
+        const chPeaks = extractTopPeaksInWindow(ds, xMinVis, xMaxVis, limit);
+        chPeaks.forEach(pk => {
+          pooled.push({
+            dsId: ds.id,
+            channel: ds.channel,
+            channelLabel: ds.label,
+            color: ds.color,
+            bin: pk.bin,
+            rpm: pk.rpm,
+            ips: pk.ips
+          });
+        });
+      });
+
+      pooled.sort((a, b) => (b.ips - a.ips) || (a.channel - b.channel) || (a.rpm - b.rpm));
+      return pooled.slice(0, limit).map((pk, idx) => ({
+        rank: idx + 1,
+        dsId: pk.dsId,
+        channel: pk.channel,
+        channelLabel: pk.channelLabel,
+        color: pk.color,
+        bin: pk.bin,
+        rpm: pk.rpm,
+        ips: pk.ips
+      }));
+    }
+
+    function updateHarmonicHudBadge() {
+      const badge = document.getElementById('hud-harmonic-badge');
+      if (!badge) return;
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      if (!state.selectedPeak || visibleDatasets.length === 0) {
+        badge.classList.add('hidden');
+        badge.textContent = '';
+        return;
+      }
+      const pk = state.selectedPeak;
+      const maxDomainRpm = getMaxDomainRpm();
+      const orders = pk.rpm > 0 ? getDynamicHarmonicOrders(pk.rpm, maxDomainRpm) : [1];
+      const highestOrder = orders[orders.length - 1];
+      const capSuffix = (pk.rpm > 0 && Math.floor(maxDomainRpm / pk.rpm) > 150) ? ' (上限150X)' : '';
+      badge.textContent = `鎖定倍頻: ${Math.round(pk.rpm).toLocaleString()} RPM (${pk.ips.toFixed(4)} IPS) · ${orders[0]}X~${highestOrder}X${capSuffix}`;
+      badge.classList.remove('hidden');
+    }
+
+    function updateHoverOrderAndMatchHud(displayRpm) {
+      const mainRotor1R = getMainRotor1RRpm();
+      const engine1E = getEngine1ERpm();
+
+      const hudOrderBadge = document.getElementById('hud-order-badge');
+      if (hudOrderBadge) {
+        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
+          hudOrderBadge.textContent = `(${(displayRpm / engine1E).toFixed(2)}X)`;
+          hudOrderBadge.classList.remove('hidden');
+        } else if (mainRotor1R && mainRotor1R > 0) {
+          hudOrderBadge.textContent = `(${(displayRpm / mainRotor1R).toFixed(2)}X)`;
+          hudOrderBadge.classList.remove('hidden');
+        } else {
+          hudOrderBadge.classList.add('hidden');
+          hudOrderBadge.textContent = '';
+        }
+      }
+
+      const matches = matchFrequencyToDrivetrain(displayRpm);
+      const matchedBadge = document.getElementById('hud-matched-shaft');
+      if (matchedBadge) {
+        if (matches.length > 0) {
+          matchedBadge.textContent = `接近: ${matches[0].shaftId} ${matches[0].shaftName} (${matches[0].orderTag})`;
+          matchedBadge.classList.remove('hidden');
+        } else {
+          matchedBadge.classList.add('hidden');
+          matchedBadge.textContent = '';
+        }
+      }
+
+      const ttOrderEl = document.getElementById('tt-order');
+      if (ttOrderEl) {
+        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
+          ttOrderEl.textContent = ` · ${(displayRpm / engine1E).toFixed(2)}X`;
+        } else if (mainRotor1R && mainRotor1R > 0) {
+          ttOrderEl.textContent = ` · ${(displayRpm / mainRotor1R).toFixed(2)}X`;
+        } else {
+          ttOrderEl.textContent = '';
+        }
+      }
+    }
+
+    /**
+     * 更新 9 組頻段按鈕狀態與自訂 Min–Max 輸入框
+     */
+    function updateZoomPresetUI() {
+      const domainMax = getMaxDomainRpm();
+      const hasData = state.datasets.length > 0;
+      const [rMin, rMax] = getActiveVisibleRpmRange();
+
+      document.querySelectorAll('.zoom-preset-btn').forEach(btn => {
+        const key = btn.dataset.zoomPreset;
+        const preset = FREQUENCY_PRESETS.find(p => p.key === key);
+        if (!preset) return;
+
+        let enabled = true;
+        let disabledReason = '';
+        if (hasData && preset.key !== 'full') {
+          if (preset.min === 0 && preset.max !== null) {
+            if (domainMax < preset.max) {
+              enabled = false;
+              disabledReason = `超出目前載入檔案上限 ${Math.round(domainMax).toLocaleString()} RPM`;
+            }
+          } else if (preset.min > 0 && domainMax <= preset.min) {
+            enabled = false;
+            disabledReason = `高於目前載入檔案上限 ${Math.round(domainMax).toLocaleString()} RPM`;
+          }
+        }
+
+        btn.disabled = !enabled;
+        btn.title = enabled
+          ? (preset.max === null ? `顯示全頻段 0 – ${Math.round(domainMax).toLocaleString()} RPM` : `顯示 ${preset.min.toLocaleString()} – ${Math.min(preset.max, hasData ? domainMax : preset.max).toLocaleString()} RPM`)
+          : disabledReason;
+
+        const isActive = enabled && state.activeZoomPreset === key;
+        btn.classList.toggle('bg-cyan-50', isActive);
+        btn.classList.toggle('text-cyan-700', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('text-slate-700', !isActive && enabled);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.classList.toggle('opacity-40', !enabled);
+        btn.classList.toggle('cursor-not-allowed', !enabled);
+        btn.classList.toggle('text-slate-400', !enabled);
+        btn.classList.toggle('hover:bg-slate-100', enabled);
+      });
+
+      const minInput = document.getElementById('custom-rpm-min');
+      const maxInput = document.getElementById('custom-rpm-max');
+      const rangeBadge = document.getElementById('active-range-badge');
+
+      if (minInput && document.activeElement !== minInput) {
+        minInput.value = Math.round(rMin);
+      }
+      if (maxInput && document.activeElement !== maxInput) {
+        maxInput.value = Math.round(rMax);
+      }
+      if (rangeBadge) {
+        rangeBadge.textContent = `範圍: ${Math.round(rMin).toLocaleString()} – ${Math.round(rMax).toLocaleString()} RPM`;
+      }
+    }
+
+    /**
+     * 雙向同步 2D d3.zoom (scaleExtent [1, 100]) 與 3D visibleRpmDomain
+     */
+    function applyRpmWindow(rawMin, rawMax, presetKey = null, animate2D = true) {
+      const domainMax = getMaxDomainRpm();
+      const minSpan = Math.max(10, domainMax / 100);
+      let targetMin = Math.max(0, Math.min(rawMin, domainMax - minSpan));
+      let targetMax = Math.max(targetMin + minSpan, Math.min(rawMax, domainMax));
+
+      if (presetKey === 'full' || (targetMin <= 0.5 && targetMax >= domainMax - 0.5)) {
+        targetMin = 0;
+        targetMax = domainMax;
+        state.visibleRpmDomain = null;
+        state.activeZoomPreset = 'full';
+      } else {
+        state.visibleRpmDomain = [targetMin, targetMax];
+        state.activeZoomPreset = presetKey;
+      }
+
+      const span = Math.max(1, targetMax - targetMin);
+      const scaleK = Math.min(100, Math.max(1, domainMax / span));
+      const wrapper = document.getElementById('chart-wrapper');
+      const fallbackW = wrapper && wrapper.clientWidth >= 60 ? wrapper.clientWidth : 900;
+      const innerW = Math.max(100, (xScaleOrig ? xScaleOrig.range()[1] : fallbackW - margin.left - margin.right));
+      const baseScale = d3.scaleLinear().domain([0, domainMax]).range([0, innerW]);
+      const tx = state.visibleRpmDomain ? -baseScale(targetMin) * scaleK : 0;
+      const newTransform = d3.zoomIdentity.translate(tx, 0).scale(scaleK);
+      state.currentZoomTransform = newTransform;
+
+      updateZoomPresetUI();
+
+      if (state.viewMode === '2d' && gMain && zoomBehavior) {
+        const overlaySel = gMain.select('.interaction-overlay').interrupt();
+        if (animate2D) {
+          overlaySel.transition().duration(260).call(zoomBehavior.transform, newTransform);
+        } else {
+          isSyncingZoom = true;
+          overlaySel.call(zoomBehavior.transform, newTransform);
+          isSyncingZoom = false;
+          updateChart2D();
+        }
+      } else {
+        rebuild3DScene();
+      }
+      updateTopPeaksTable();
+    }
+
     function renderDrivetrainUI() {
       const container = document.getElementById('drivetrain-list');
       if (!container) return;
@@ -984,7 +1421,7 @@
           if (state.lastEditedShaftId === shaft.id && state.lastEditedRawValue !== '') {
             displayVal = state.lastEditedRawValue;
           } else {
-            displayVal = String(Math.round(state.baseEngineRpm * shaft.ratio));
+            displayVal = String(Math.round(computeShaftRpmFromEngine(shaft, state.baseEngineRpm)));
           }
         }
         const isActive = state.activeShaftIds.has(shaft.id);
@@ -992,7 +1429,7 @@
           <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition ${
             isActive ? 'bg-slate-50 border-slate-300 shadow-2xs' : 'bg-white border-slate-200/80 opacity-80 hover:opacity-100'
           }">
-            <button type="button" data-toggle-shaft="${escapeHTML(shaft.id)}" class="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer" title="點擊切換頻譜圖上的軸系標線">
+            <button type="button" data-toggle-shaft="${escapeHTML(shaft.id)}" class="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer" title="${shaft.id === 'I' ? '動力傳遞：尾傳動軸(H, 1.2732) → TGB輸入齒輪(18T) → TGB輸出齒輪(24T) → 尾旋翼(I, 0.9549) · 點擊切換軸系標線' : '點擊切換頻譜圖上的軸系標線'}">
               <span class="w-5 h-5 rounded text-[11px] font-bold flex items-center justify-center text-white shrink-0" style="background-color: ${escapeHTML(shaft.color)}">
                 ${escapeHTML(shaft.id)}
               </span>
@@ -1029,7 +1466,7 @@
             state.activeShaftIds.add(id);
           }
           renderDrivetrainUI();
-          updateChart();
+          syncActiveViews();
         });
       });
 
@@ -1045,13 +1482,13 @@
             const val = parseFloat(rawVal);
             const shaft = DRIVETRAIN_CONFIG.find(s => s.id === id);
             if (shaft && Number.isFinite(val) && val > 0) {
-              state.baseEngineRpm = val / shaft.ratio;
+              state.baseEngineRpm = computeEngineRpmFromShaft(shaft, val);
               state.lastEditedShaftId = id;
               state.lastEditedRawValue = rawVal;
             }
           }
           renderDrivetrainUI();
-          updateChart();
+          syncActiveViews();
           updateTopPeaksTable();
           renderHarmonicDiagnostics();
         };
@@ -1066,12 +1503,14 @@
       });
     }
 
+
     /**
-     * 6. 通道圖層列表渲染（依 CH1 ~ CH8 由小到大排列，支援基準通道標定以計算維修前後 ΔIPS 衰減率）
+     * 6. 通道圖層列表渲染（依 CH1 ~ CH8 排列，支援基準通道標定與「全選」按鈕顯示控制）
      */
     function renderChannelLayers() {
       const container = document.getElementById('channel-layers-list');
       const countBadge = document.getElementById('loaded-files-count');
+      const showAllBtn = document.getElementById('btn-show-all-channels');
       if (!container || !countBadge) return;
 
       sortDatasetsByChannel();
@@ -1080,14 +1519,22 @@
         state.baselineDatasetId = null;
       }
 
-      countBadge.textContent = `${state.datasets.length} 通道`;
+      const totalCount = state.datasets.length;
+      const visibleCount = state.datasets.filter(d => d.visible).length;
+      countBadge.textContent = (totalCount > 0 && visibleCount < totalCount)
+        ? `${visibleCount}/${totalCount} 顯示`
+        : `${totalCount} 通道`;
 
-      if (state.datasets.length === 0) {
+      if (showAllBtn) {
+        showAllBtn.classList.toggle('hidden', !(totalCount > 0 && visibleCount < totalCount));
+      }
+
+      if (totalCount === 0) {
         container.innerHTML = `<div class="text-center text-xs text-slate-400 py-3">尚未載入頻譜檔案</div>`;
         return;
       }
 
-      const showBaselineBtn = state.datasets.length >= 2;
+      const showBaselineBtn = totalCount >= 2;
 
       container.innerHTML = state.datasets.map(ds => {
         const locName = getChannelLocationName(ds.channel);
@@ -1130,7 +1577,7 @@
                     isBaseline
                       ? 'bg-amber-500 text-white border-amber-600'
                       : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
-                  }" title="設為維修前基準通道以自動計算 ΔIPS 變化率">
+                  }" title="設為維修前基準通道（2D/3D 以虛線區分並自動計算 ΔIPS 變化率）">
                     ${isBaseline ? '取消基準' : '設為基準'}
                   </button>
                 ` : ''}
@@ -1152,7 +1599,7 @@
           const ds = state.datasets.find(d => d.id === e.target.dataset.toggleDs);
           if (ds) ds.visible = e.target.checked;
           renderChannelLayers();
-          updateChart();
+          syncActiveViews();
           updateTopPeaksTable();
           renderHarmonicDiagnostics();
         });
@@ -1163,6 +1610,7 @@
           const id = btn.dataset.baselineDs;
           state.baselineDatasetId = state.baselineDatasetId === id ? null : id;
           renderChannelLayers();
+          syncActiveViews();
           updateTopPeaksTable();
           renderHarmonicDiagnostics();
         });
@@ -1176,7 +1624,7 @@
             state.baselineDatasetId = null;
           }
           renderChannelLayers();
-          updateChart();
+          syncActiveViews();
           updateTopPeaksTable();
           renderHarmonicDiagnostics();
         });
@@ -1184,27 +1632,33 @@
     }
 
     /**
-     * 7. D3.js 互動頻譜圖引擎（跨視窗縮放區間不變量同步 + 2D 精準節點點選 + 整數 X 軸刻度）
+     * 7. D3.js 2D 無損向量頻譜圖引擎（全通道原始離散 FFT Bin Top-10 呼吸脈衝 + 基準虛線 + 100x 縮放同步）
      */
     let svg, gMain, gGrid, gAxes, gRefLines, gCurves, gAlertMarkers, gHarmonics, gCursor, xAxisLabelEl;
     let xScaleOrig, xScaleCurr, yScale, zoomBehavior;
     let isSyncingZoom = false;
     let hoverRafId = null;
+    let zoomTableRafId = null;
     let latestHoverCoords = null;
+    let current2DTopPeaks = [];
+    let chartOverrideSize = null;
     const margin = { top: 54, right: 24, bottom: 42, left: 54 };
 
-    function initChart() {
+    function initChart2D(customW = null, customH = null) {
       const wrapper = document.getElementById('chart-wrapper');
       if (!wrapper) return;
-      const width = wrapper.clientWidth || 800;
-      const height = wrapper.clientHeight || 450;
+      const width = customW || wrapper.clientWidth || 800;
+      const height = customH || wrapper.clientHeight || 450;
       if (width < 60 || height < 60) return;
 
+      chartOverrideSize = (customW && customH) ? { width: customW, height: customH } : null;
       const innerW = Math.max(100, width - margin.left - margin.right);
       const innerH = Math.max(100, height - margin.top - margin.bottom);
 
       svg = d3.select('#spectrum-svg')
-        .attr('viewBox', `0 0 ${width} ${height}`);
+        .attr('viewBox', `0 0 ${width} ${height}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet')
+        .attr('shape-rendering', 'geometricPrecision');
 
       svg.selectAll('*').remove();
 
@@ -1266,13 +1720,15 @@
         const clampedMin = Math.max(0, Math.min(vMin, maxDomainRpm - 1));
         const clampedMax = Math.max(clampedMin + 1, Math.min(vMax, maxDomainRpm));
         const span = clampedMax - clampedMin;
-        const k = Math.min(40, Math.max(1, maxDomainRpm / span));
+        const k = Math.min(100, Math.max(1, maxDomainRpm / span));
         const tx = -baseScaleForResize(clampedMin) * k;
         state.currentZoomTransform = d3.zoomIdentity.translate(tx, 0).scale(k);
+      } else {
+        state.currentZoomTransform = d3.zoomIdentity;
       }
 
       zoomBehavior = d3.zoom()
-        .scaleExtent([1, 40])
+        .scaleExtent([1, 100])
         .clickDistance(10)
         .translateExtent([[0, 0], [innerW, innerH]])
         .extent([[0, 0], [innerW, innerH]])
@@ -1280,9 +1736,28 @@
           if (isSyncingZoom) return;
           state.currentZoomTransform = event.transform;
           if (xScaleOrig) {
-            state.visibleRpmDomain = event.transform.rescaleX(xScaleOrig).domain();
+            const rawDom = event.transform.rescaleX(xScaleOrig).domain();
+            const dMax = getMaxDomainRpm();
+            const cMin = Math.max(0, rawDom[0]);
+            const cMax = Math.min(dMax, rawDom[1]);
+            if (event.transform.k <= 1.001 && cMin <= 0.5 && cMax >= dMax - 0.5) {
+              state.visibleRpmDomain = null;
+              state.activeZoomPreset = 'full';
+            } else {
+              state.visibleRpmDomain = [cMin, cMax];
+              if (event.sourceEvent) {
+                state.activeZoomPreset = null;
+              }
+            }
           }
-          updateChart();
+          updateZoomPresetUI();
+          updateChart2D();
+          if (zoomTableRafId === null) {
+            zoomTableRafId = requestAnimationFrame(() => {
+              zoomTableRafId = null;
+              updateTopPeaksTable();
+            });
+          }
         });
 
       overlay.call(zoomBehavior);
@@ -1294,6 +1769,7 @@
       }
 
       overlay.on('mousemove', function(event) {
+        if (state.isPrinting) return;
         latestHoverCoords = d3.pointer(event);
         if (hoverRafId === null) {
           hoverRafId = requestAnimationFrame(() => {
@@ -1316,28 +1792,24 @@
       });
 
       overlay.on('click', function(event) {
-        if (event.defaultPrevented) return;
+        if (event.defaultPrevented || state.isPrinting) return;
         const [mx, my] = d3.pointer(event);
-        handlePeakClick(mx, my);
+        handlePeakClick2D(mx, my);
       });
 
-      updateChart();
+      updateChart2D(width, height);
     }
 
-    function updateChart() {
+    function updateChart2D(customW = null, customH = null) {
       const wrapper = document.getElementById('chart-wrapper');
       if (!wrapper || !gMain) return;
-      const width = wrapper.clientWidth || 800;
-      const height = wrapper.clientHeight || 450;
+      const width = customW || (chartOverrideSize && state.isPrinting ? chartOverrideSize.width : wrapper.clientWidth) || 800;
+      const height = customH || (chartOverrideSize && state.isPrinting ? chartOverrideSize.height : wrapper.clientHeight) || 450;
       const innerW = Math.max(100, width - margin.left - margin.right);
       const innerH = Math.max(100, height - margin.top - margin.bottom);
 
-      // 依 CH1 ~ CH8 排序顯示圖層
       const visibleDatasets = state.datasets.filter(d => d.visible);
-      const placeholder = document.getElementById('empty-chart-placeholder');
-      if (placeholder) {
-        placeholder.classList.toggle('hidden', visibleDatasets.length > 0);
-      }
+      syncEmptyPlaceholder();
 
       const maxDomainRpm = getMaxDomainRpm();
       const mainRotor1R = getMainRotor1RRpm();
@@ -1359,25 +1831,13 @@
       xScaleOrig = d3.scaleLinear().domain([0, maxDomainRpm]).range([0, innerW]);
       xScaleCurr = state.currentZoomTransform.rescaleX(xScaleOrig);
 
-      // 計算可視區間內的 Y 軸最大值
-      const [xMinVis, xMaxVis] = xScaleCurr.domain();
-      let maxIps = 0.35;
-      if (state.yMaxMode === 'auto') {
-        visibleDatasets.forEach(ds => {
-          ds.points.forEach(pt => {
-            if (pt.rpm >= Math.max(state.highpassRpm, xMinVis) && pt.rpm <= xMaxVis) {
-              if (pt.ips > maxIps) maxIps = pt.ips;
-            }
-          });
-        });
-        maxIps = maxIps * 1.18;
-      } else {
-        maxIps = parseFloat(state.yMaxMode);
-      }
+      // 與下方 Top 10 表格完全共用 getActiveVisibleRpmRange()，確保零誤差一致
+      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
+      const maxIps = computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis);
 
       yScale = d3.scaleLinear().domain([0, maxIps]).range([innerH, 0]);
 
-      // 繪製格線與座標軸（X 軸顯示數值皆以整數方式排列，階次代號統一以 X 表示）
+      // 繪製格線與座標軸
       gGrid.selectAll('*').remove();
       gAxes.selectAll('*').remove();
 
@@ -1410,19 +1870,12 @@
         xTickFormatter = (d) => `${Math.round(d / unitRpm)}X`;
       } else {
         const rawTicks = d3.ticks(xMinVis, xMaxVis, 8).map(v => Math.round(v)).filter(v => v >= 0);
-        xTickValues = Array.from(new Set(rawTicks)).filter(v => v >= xMinVis && v <= xMaxVis);
+        xTickValues = Array.from(new Set(rawTicks)).filter(v => v >= xMinVis - 1e-6 && v <= xMaxVis + 1e-6);
         xTickFormatter = (d) => `${Math.round(d)}`;
       }
 
-      const xAxis = d3.axisBottom(xScaleCurr)
-        .tickValues(xTickValues)
-        .tickFormat(xTickFormatter);
-
-      const xGridAxis = d3.axisBottom(xScaleCurr)
-        .tickValues(xTickValues)
-        .tickSize(-innerH)
-        .tickFormat('');
-
+      const xAxis = d3.axisBottom(xScaleCurr).tickValues(xTickValues).tickFormat(xTickFormatter);
+      const xGridAxis = d3.axisBottom(xScaleCurr).tickValues(xTickValues).tickSize(-innerH).tickFormat('');
       const yAxis = d3.axisLeft(yScale).ticks(6).tickFormat(d3.format('.2f'));
 
       gGrid.append('g')
@@ -1459,7 +1912,7 @@
 
       gAxes.selectAll('.domain, .tick line').attr('stroke', '#cbd5e1');
 
-      // 繪製 Alert (0.10 IPS) 與 Alarm (0.25 IPS) 水平警戒參考線
+      // Alert (0.10 IPS) 與 Alarm (0.25 IPS) 水平警戒參考線
       if (0.10 <= maxIps) {
         const yAlert = yScale(0.10);
         gGrid.append('line')
@@ -1500,7 +1953,7 @@
           .text('Alarm 0.25 IPS');
       }
 
-      // 繪製 Ultrasport 496 啟動中的軸系轉速參考線（顯示完整英文組件名稱 + 防重疊分層佈局）
+      // 繪製 Ultrasport 496 A~I 軸系轉速參考線（完整英文組件名稱 + 防重疊分層佈局）
       gRefLines.selectAll('*').remove();
       const activeMarkers = [];
       getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
@@ -1517,7 +1970,7 @@
         const fullEnglishName = getShaftEnglishName(shaft);
         const labelText = `${shaft.id}·${fullEnglishName} (${m.order})`;
         const pillWidth = Math.max(72, labelText.length * 6.0 + 14);
-        const pillX = Math.min(Math.max(2, rx - pillWidth / 2), innerW - pillWidth - 2);
+        const pillX = Math.min(Math.max(2, rx - pillWidth / 2), Math.max(2, innerW - pillWidth - 2));
 
         let chosenRow = 0;
         for (let r = 0; r < refRowLastRightX.length; r++) {
@@ -1556,126 +2009,224 @@
           .attr('fill', '#ffffff')
           .attr('font-size', '9.5px')
           .attr('font-weight', '700')
-          .attr('font-family', 'JetBrains Mono, sans-serif')
+          .attr('font-family', 'JetBrains Mono, monospace')
           .text(labelText);
       });
 
-      // 繪製所有啟用通道的頻譜波形曲線（依 CH1 ~ CH8 順序）
+      // 繪製 CH1 ~ CH8 向量曲線（基準通道以虛線區分）
       gCurves.selectAll('*').remove();
       const lineGen = d3.line()
         .x(d => xScaleCurr(d.rpm))
         .y(d => yScale(d.rpm < state.highpassRpm ? 0 : d.ips));
 
       visibleDatasets.forEach(ds => {
-        gCurves.append('path')
+        const isBaseline = state.baselineDatasetId === ds.id;
+        const path = gCurves.append('path')
           .datum(ds.points)
           .attr('fill', 'none')
           .attr('stroke', ds.color)
-          .attr('stroke-width', 1.75)
+          .attr('stroke-width', isBaseline ? 1.5 : 1.8)
           .attr('stroke-linejoin', 'round')
+          .attr('stroke-linecap', 'round')
           .attr('d', lineGen);
-      });
-
-      // 繪製高振動警戒峰值 (Alert >= 0.10 IPS / Alarm > 0.25 IPS) 呼吸燈閃爍標記與拋物線內插標籤
-      gAlertMarkers.selectAll('*').remove();
-      const dominantAlerts = [];
-      visibleDatasets.forEach(ds => {
-        for (let i = 1; i < ds.points.length - 1; i++) {
-          const pt = ds.points[i];
-          if (pt.rpm < state.highpassRpm || pt.rpm < xMinVis || pt.rpm > xMaxVis) continue;
-          const prev2Ok = i < 2 ? true : pt.ips > ds.points[i - 2].ips;
-          const next2Ok = i >= ds.points.length - 2 ? true : pt.ips > ds.points[i + 2].ips;
-          if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips && prev2Ok && next2Ok) {
-            const interp = interpolateSubBinPeak(ds.points, i);
-            if (interp.ips < 0.10) continue;
-            dominantAlerts.push({
-              channel: ds.channel,
-              rpm: interp.rpm,
-              ips: interp.ips,
-              cx: xScaleCurr(interp.rpm),
-              cy: yScale(interp.ips),
-              isAlarm: interp.ips > 0.25
-            });
-          }
+        if (isBaseline) {
+          path.attr('stroke-dasharray', '6,4').attr('opacity', 0.85);
         }
       });
 
-      dominantAlerts.sort((a, b) => b.ips - a.ips);
-      const topVisualAlerts = dominantAlerts.slice(0, 8);
+      // 繪製全通道 Top-10 呼吸燈閃爍標記（與下方 Top 10 表格及 3D 單通道演算法 100% 原始 Bin 對齊）
+      gAlertMarkers.selectAll('*').remove();
+      const topVisualPeaks = extractGlobalTopPeaksInWindow(visibleDatasets, xMinVis, xMaxVis, 10)
+        .map(pk => ({
+          ...pk,
+          cx: xScaleCurr(pk.rpm),
+          cy: yScale(pk.ips),
+          badgeColor: pk.ips > 0.25 ? '#e11d48' : (pk.ips >= 0.10 ? '#d97706' : '#0284c7')
+        }))
+        .filter(pk => pk.cx >= -1 && pk.cx <= innerW + 1 && pk.cy >= -1 && pk.cy <= innerH + 1);
+
+      current2DTopPeaks = topVisualPeaks;
+
+      const gLeaderLayer = gAlertMarkers.append('g').attr('class', 'peak-leaders');
+      const gRingDotLayer = gAlertMarkers.append('g').attr('class', 'peak-dots');
+      const gTagLayer = gAlertMarkers.append('g').attr('class', 'peak-tags');
+
+      const dotObstacles = topVisualPeaks.map(pk => ({
+        x: pk.cx - 5.5,
+        y: pk.cy - 5.5,
+        w: 11,
+        h: 11
+      }));
       const placedLabelBoxes = [];
 
-      topVisualAlerts.forEach(pk => {
-        if (pk.cx < 0 || pk.cx > innerW || pk.cy < 0 || pk.cy > innerH) return;
-        const badgeColor = pk.isAlarm ? '#e11d48' : '#d97706';
+      const rectsOverlap = (a, b, pad = 2) => !(
+        a.x + a.w + pad <= b.x ||
+        a.x >= b.x + b.w + pad ||
+        a.y + a.h + pad <= b.y ||
+        a.y >= b.y + b.h + pad
+      );
 
-        gAlertMarkers.append('circle')
+      const overlapArea = (a, b, pad = 1.5) => {
+        const ox = Math.max(0, Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x - pad, b.x - pad));
+        const oy = Math.max(0, Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y - pad, b.y - pad));
+        return ox * oy;
+      };
+
+      const clampBox = (rx, ry, boxW, boxH, topMinY = 4) => ({
+        x: Math.min(Math.max(2, rx), Math.max(2, innerW - boxW - 2)),
+        y: Math.min(Math.max(topMinY, ry), Math.max(topMinY, innerH - boxH - 2)),
+        w: boxW,
+        h: boxH
+      });
+
+      topVisualPeaks.forEach(pk => {
+        gRingDotLayer.append('circle')
           .attr('class', 'peak-pulse-ring')
           .attr('cx', pk.cx)
           .attr('cy', pk.cy)
           .attr('r', 6)
           .attr('fill', 'none')
-          .attr('stroke', badgeColor)
-          .attr('stroke-width', 2);
+          .attr('stroke', pk.badgeColor)
+          .attr('stroke-width', 2)
+          .attr('opacity', 0.55)
+          .style('animation-delay', `${((pk.rank - 1) * 0.12).toFixed(2)}s`);
 
-        gAlertMarkers.append('circle')
+        gRingDotLayer.append('circle')
           .attr('cx', pk.cx)
           .attr('cy', pk.cy)
-          .attr('r', 3.8)
-          .attr('fill', badgeColor)
+          .attr('r', 3.6)
+          .attr('fill', pk.badgeColor)
           .attr('stroke', '#ffffff')
           .attr('stroke-width', 1.4);
+      });
 
-        const tagText = `CH${pk.channel} ${Math.round(pk.rpm)}/${pk.ips.toFixed(2)}`;
-        const boxW = tagText.length * 6.1 + 8;
-        const boxH = 14;
+      const preferredTopY = ((state.selectedPeak && innerH > 200) || activeMarkers.length > 0) ? 40 : 4;
+
+      topVisualPeaks.forEach(pk => {
+        const tagText = `#${pk.rank} CH${pk.channel} ${Math.round(pk.rpm)}/${pk.ips.toFixed(4)}`;
+        const boxW = Math.ceil(tagText.length * 5.7 + 10);
+        const boxH = 15;
+
         const candidateOffsets = [
           { dx: -boxW / 2, dy: -22 },
-          { dx: 8, dy: -16 },
-          { dx: -boxW - 8, dy: -16 },
-          { dx: -boxW / 2, dy: 10 }
+          { dx: -boxW / 2, dy: -40 },
+          { dx: -boxW / 2, dy: -58 },
+          { dx: -boxW / 2, dy: -76 },
+          { dx: -boxW / 2, dy: -94 },
+          { dx: 10, dy: -19 },
+          { dx: -boxW - 10, dy: -19 },
+          { dx: 10, dy: -37 },
+          { dx: -boxW - 10, dy: -37 },
+          { dx: 10, dy: -55 },
+          { dx: -boxW - 10, dy: -55 },
+          { dx: 10, dy: -73 },
+          { dx: -boxW - 10, dy: -73 },
+          { dx: 10, dy: -91 },
+          { dx: -boxW - 10, dy: -91 },
+          { dx: 12, dy: -7.5 },
+          { dx: -boxW - 12, dy: -7.5 },
+          { dx: -boxW / 2, dy: 12 },
+          { dx: 10, dy: 12 },
+          { dx: -boxW - 10, dy: 12 },
+          { dx: -boxW / 2, dy: 30 },
+          { dx: 10, dy: 30 },
+          { dx: -boxW - 10, dy: 30 },
+          { dx: -boxW / 2, dy: 48 },
+          { dx: 10, dy: 48 },
+          { dx: -boxW - 10, dy: 48 },
+          { dx: boxW * 0.58, dy: -22 },
+          { dx: -boxW * 1.58, dy: -22 },
+          { dx: boxW * 0.58, dy: -40 },
+          { dx: -boxW * 1.58, dy: -40 },
+          { dx: boxW * 0.58, dy: 12 },
+          { dx: -boxW * 1.58, dy: 12 },
+          { dx: boxW * 1.05, dy: -22 },
+          { dx: -boxW * 2.05, dy: -22 },
+          { dx: boxW * 1.05, dy: -40 },
+          { dx: -boxW * 2.05, dy: -40 }
         ];
 
         let chosenRect = null;
         for (const off of candidateOffsets) {
-          const rx = Math.min(Math.max(2, pk.cx + off.dx), innerW - boxW - 2);
-          const ry = Math.min(Math.max(4, pk.cy + off.dy), innerH - boxH - 2);
-          const overlaps = placedLabelBoxes.some(b =>
-            !(rx + boxW + 2 < b.x || rx > b.x + b.w + 2 || ry + boxH + 2 < b.y || ry > b.y + b.h + 2)
-          );
-          if (!overlaps) {
-            chosenRect = { x: rx, y: ry, w: boxW, h: boxH };
+          const rect = clampBox(pk.cx + off.dx, pk.cy + off.dy, boxW, boxH, preferredTopY);
+          if (!placedLabelBoxes.some(b => rectsOverlap(rect, b, 2.5)) && !dotObstacles.some(d => rectsOverlap(rect, d, 1.5))) {
+            chosenRect = rect;
             break;
           }
         }
-
-        if (chosenRect) {
-          placedLabelBoxes.push(chosenRect);
-          gAlertMarkers.append('rect')
-            .attr('x', chosenRect.x)
-            .attr('y', chosenRect.y)
-            .attr('width', chosenRect.w)
-            .attr('height', chosenRect.h)
-            .attr('rx', 3)
-            .attr('fill', '#ffffff')
-            .attr('fill-opacity', 0.92)
-            .attr('stroke', badgeColor)
-            .attr('stroke-width', 1);
-
-          gAlertMarkers.append('text')
-            .attr('x', chosenRect.x + chosenRect.w / 2)
-            .attr('y', chosenRect.y + 10)
-            .attr('text-anchor', 'middle')
-            .attr('fill', badgeColor)
-            .attr('font-size', '9px')
-            .attr('font-weight', '700')
-            .attr('font-family', 'JetBrains Mono, monospace')
-            .text(tagText);
+        if (!chosenRect && preferredTopY > 4) {
+          for (const off of candidateOffsets) {
+            const rect = clampBox(pk.cx + off.dx, pk.cy + off.dy, boxW, boxH, 4);
+            if (!placedLabelBoxes.some(b => rectsOverlap(rect, b, 2)) && !dotObstacles.some(d => rectsOverlap(rect, d, 1.5))) {
+              chosenRect = rect;
+              break;
+            }
+          }
         }
+        if (!chosenRect) {
+          for (const off of candidateOffsets) {
+            const rect = clampBox(pk.cx + off.dx, pk.cy + off.dy, boxW, boxH, 4);
+            if (!placedLabelBoxes.some(b => rectsOverlap(rect, b, 1.5))) {
+              chosenRect = rect;
+              break;
+            }
+          }
+        }
+        if (!chosenRect) {
+          let bestPenalty = Infinity;
+          for (const off of candidateOffsets) {
+            const rect = clampBox(pk.cx + off.dx, pk.cy + off.dy, boxW, boxH, 4);
+            let penalty = 0;
+            for (const b of placedLabelBoxes) penalty += overlapArea(rect, b, 1.5);
+            for (const d of dotObstacles) penalty += overlapArea(rect, d, 1.0) * 0.5;
+            if (penalty < bestPenalty) {
+              bestPenalty = penalty;
+              chosenRect = rect;
+            }
+          }
+        }
+
+        placedLabelBoxes.push(chosenRect);
+        const anchorX = Math.max(chosenRect.x, Math.min(pk.cx, chosenRect.x + chosenRect.w));
+        const anchorY = Math.max(chosenRect.y, Math.min(pk.cy, chosenRect.y + chosenRect.h));
+        if (Math.hypot(anchorX - pk.cx, anchorY - pk.cy) > 10) {
+          gLeaderLayer.append('line')
+            .attr('x1', pk.cx).attr('y1', pk.cy)
+            .attr('x2', anchorX).attr('y2', anchorY)
+            .attr('stroke', pk.badgeColor)
+            .attr('stroke-width', 0.9)
+            .attr('opacity', 0.72);
+        }
+
+        const tagGroup = gTagLayer.append('g');
+        tagGroup.append('title')
+          .text(`#${pk.rank} CH${pk.channel} · ${Math.round(pk.rpm).toLocaleString()} RPM · ${pk.ips.toFixed(4)} IPS (Bin ${pk.bin})`);
+
+        tagGroup.append('rect')
+          .attr('x', chosenRect.x)
+          .attr('y', chosenRect.y)
+          .attr('width', chosenRect.w)
+          .attr('height', chosenRect.h)
+          .attr('rx', 3)
+          .attr('fill', '#ffffff')
+          .attr('fill-opacity', 0.94)
+          .attr('stroke', pk.badgeColor)
+          .attr('stroke-width', 1);
+
+        tagGroup.append('text')
+          .attr('x', chosenRect.x + chosenRect.w / 2)
+          .attr('y', chosenRect.y + 10.6)
+          .attr('text-anchor', 'middle')
+          .attr('fill', pk.badgeColor)
+          .attr('font-size', '9px')
+          .attr('font-weight', '700')
+          .attr('font-family', 'JetBrains Mono, monospace')
+          .text(tagText);
       });
 
-      // 若已點擊鎖定節點，繪製基準水平虛線與 0.5X ~ 圖表全頻段滿版倍頻垂直標線
+      // 鎖定節點倍頻分析（0.5X ~ 圖表全頻段滿版垂直標線與三層防重疊標籤）
       gHarmonics.selectAll('*').remove();
-      if (state.selectedPeak) {
+      if (state.selectedPeak && visibleDatasets.length > 0) {
         const pk = state.selectedPeak;
         const py = yScale(pk.ips);
         const px = xScaleCurr(pk.rpm);
@@ -1703,7 +2254,7 @@
 
             let chosenTier = -1;
             for (let t = 0; t < 3; t++) {
-              if (hx - tierLastX[t] >= 24) {
+              if (hx - tierLastX[t] >= 26) {
                 chosenTier = t;
                 tierLastX[t] = hx;
                 break;
@@ -1751,42 +2302,19 @@
     }
 
     /**
-     * 8. 游標移動：零版面重排 rAF 節流更新頂部 HUD（依 CH1 ~ CH8 排序，倍數統一以 X 表示）與目標節點高亮
+     * 8. 2D 游標移動即時讀值與波形避讓式浮動快顯框
      */
     function handleChartHover(mx, my, innerW, innerH) {
       if (!xScaleCurr || !yScale) return;
       const hoverRpm = Math.max(0, xScaleCurr.invert(mx));
-      const mainRotor1R = getMainRotor1RRpm();
-      const engine1E = getEngine1ERpm();
 
       if (gCursor) {
         gCursor.style('display', null);
         gCursor.select('.cursor-v-line').attr('x1', mx).attr('x2', mx);
       }
 
-      document.getElementById('hud-rpm').textContent = Math.round(hoverRpm);
-
-      const hudOrderBadge = document.getElementById('hud-order-badge');
-      if (hudOrderBadge) {
-        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
-          hudOrderBadge.textContent = `(${(hoverRpm / engine1E).toFixed(2)}X)`;
-          hudOrderBadge.classList.remove('hidden');
-        } else if (mainRotor1R && mainRotor1R > 0) {
-          hudOrderBadge.textContent = `(${(hoverRpm / mainRotor1R).toFixed(2)}X)`;
-          hudOrderBadge.classList.remove('hidden');
-        } else {
-          hudOrderBadge.classList.add('hidden');
-        }
-      }
-
-      const matches = matchFrequencyToDrivetrain(hoverRpm);
-      const matchedBadge = document.getElementById('hud-matched-shaft');
-      if (matches.length > 0) {
-        matchedBadge.textContent = `接近: ${matches[0].shaftId} ${matches[0].shaftName} (${matches[0].orderTag})`;
-        matchedBadge.classList.remove('hidden');
-      } else {
-        matchedBadge.classList.add('hidden');
-      }
+      document.getElementById('hud-rpm').textContent = Math.round(hoverRpm).toLocaleString();
+      updateHoverOrderAndMatchHud(hoverRpm);
 
       const visibleDatasets = state.datasets.filter(d => d.visible);
       const hudChannelsEl = document.getElementById('hud-channels');
@@ -1823,12 +2351,13 @@
         }
 
         const safeColor = escapeHTML(ds.color);
+        const hiColor = escapeHTML(getHighlightTextColor(ds.color));
 
         hudHtml += `
           <span class="inline-flex items-center gap-1">
             <span class="w-2 h-2 rounded-full" style="background-color:${safeColor}"></span>
-            <span class="text-slate-300">CH${ds.channel} (${Math.round(pt.rpm)} RPM):</span>
-            <strong class="text-white">${ipsVal.toFixed(4)}</strong> IPS
+            <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+            <strong class="text-white">${ipsVal.toFixed(4)}</strong>
           </span>
         `;
 
@@ -1836,18 +2365,13 @@
           <div class="flex items-center justify-between gap-3">
             <span class="flex items-center gap-1.5 truncate">
               <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${safeColor}"></span>
-              <span class="truncate text-slate-200">CH${ds.channel} (${Math.round(pt.rpm)} RPM)</span>
+              <span class="truncate"><strong class="font-bold" style="color:${hiColor}">CH${ds.channel}</strong> <span class="text-slate-400 text-[10px]">(${Math.round(pt.rpm)})</span></span>
             </span>
             <span class="font-bold text-white shrink-0">${ipsVal.toFixed(4)} IPS</span>
           </div>
         `;
 
-        return {
-          id: ds.id,
-          color: ds.color,
-          cx,
-          cy
-        };
+        return { id: ds.id, color: ds.color, cx, cy };
       });
 
       gCursor.selectAll('circle.cursor-dot')
@@ -1863,23 +2387,14 @@
         .style('display', d => (d.cy >= 0 && d.cy <= innerH) ? null : 'none');
 
       hudChannelsEl.innerHTML = hudHtml;
-      document.getElementById('tt-rpm').textContent = snappedDisplayRpm;
-      const ttOrderEl = document.getElementById('tt-order');
-      if (ttOrderEl) {
-        if (state.xAxisMode === 'engine' && engine1E && engine1E > 0) {
-          ttOrderEl.textContent = ` · ${(snappedDisplayRpm / engine1E).toFixed(2)}X`;
-        } else if (mainRotor1R && mainRotor1R > 0) {
-          ttOrderEl.textContent = ` · ${(snappedDisplayRpm / mainRotor1R).toFixed(2)}X`;
-        } else {
-          ttOrderEl.textContent = '';
-        }
-      }
+      document.getElementById('tt-header-label').textContent = '頻率 / 階次';
+      document.getElementById('tt-rpm').textContent = snappedDisplayRpm.toLocaleString();
+      updateHoverOrderAndMatchHud(snappedDisplayRpm);
       ttValuesEl.innerHTML = ttHtml;
-
       tooltipEl.classList.remove('hidden');
 
-      const ttW = 248;
-      const ttH = 34 + activeCursorPoints.length * 20;
+      const ttW = tooltipEl.offsetWidth || 248;
+      const ttH = tooltipEl.offsetHeight || (34 + activeCursorPoints.length * 20);
       const cursorSvgX = margin.left + mx;
       const cursorSvgY = margin.top + my;
       const wrapperW = margin.left + innerW + margin.right;
@@ -1914,20 +2429,44 @@
     }
 
     /**
-     * 9. 點擊圖表數據節點或軸系參考線（2D 游標距離選取 + ±3px 局部尖峰拋物線內插，確保任意數據點皆可精準點選）
+     * 9. 2D 節點點擊選取（僅吸附原始離散 FFT Bin，與波峰標記及 Top 10 表格 100% 一致）
      */
-    function handlePeakClick(mx, my) {
+    function handlePeakClick2D(mx, my) {
       const visibleDatasets = state.datasets.filter(d => d.visible);
       if (visibleDatasets.length === 0 || !xScaleCurr || !yScale) return;
 
+      // 優先吸附至 Top-10 閃爍圓點（10px 半徑內）
+      if (current2DTopPeaks.length > 0 && typeof my === 'number') {
+        let bestDot = null;
+        let bestDotDist = 10;
+        for (const pk of current2DTopPeaks) {
+          const d = Math.hypot(pk.cx - mx, pk.cy - my);
+          if (d <= bestDotDist) {
+            bestDotDist = d;
+            bestDot = pk;
+          }
+        }
+        if (bestDot) {
+          state.selectedPeak = {
+            rpm: bestDot.rpm,
+            ips: bestDot.ips,
+            channelLabel: bestDot.channelLabel,
+            color: bestDot.color
+          };
+          updateHarmonicHudBadge();
+          updateChart2D();
+          renderHarmonicDiagnostics();
+          return;
+        }
+      }
+
       const clickRpm = Math.max(0, xScaleCurr.invert(mx));
       const apexSnapTolRpm = Math.abs(xScaleCurr.invert(mx + 3) - xScaleCurr.invert(mx - 3)) / 2;
-
-      // 步驟 1：針對每個可見通道，計算滑鼠所在位置的精確節點（若游標 ±3px 內有局部尖峰則自動吸附至拋物線頂點）
       const channelCandidates = [];
 
       visibleDatasets.forEach((ds) => {
         if (!ds.points || ds.points.length === 0) return;
+        if (clickRpm < 0 || clickRpm > ds.maxRpm + ds.binStep * 0.5) return;
 
         const centerIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(clickRpm / ds.binStep)));
         const exactPt = ds.points[centerIdx];
@@ -1937,14 +2476,14 @@
         const minIdx = Math.max(1, Math.floor((clickRpm - apexSnapTolRpm) / ds.binStep));
         const maxIdx = Math.min(ds.points.length - 2, Math.ceil((clickRpm + apexSnapTolRpm) / ds.binStep));
 
+        // 僅採用原始離散 FFT Bin 局部極大值
         let bestApex = null;
         for (let i = minIdx; i <= maxIdx; i++) {
           const pt = ds.points[i];
           if (pt.rpm < state.highpassRpm) continue;
           if (pt.ips > ds.points[i - 1].ips && pt.ips >= ds.points[i + 1].ips) {
-            const interp = interpolateSubBinPeak(ds.points, i);
-            if (!bestApex || interp.ips > bestApex.ips) {
-              bestApex = interp;
+            if (!bestApex || pt.ips > bestApex.ips) {
+              bestApex = { rpm: pt.rpm, ips: pt.ips };
             }
           }
         }
@@ -1968,7 +2507,6 @@
         });
       });
 
-      // 步驟 2：若游標靠近任一通道曲線（垂直距離 <= 28px），直接鎖定 2D 距離最接近滑鼠的通道數據點
       const nearCurveCandidates = channelCandidates.filter(c => c.dy <= 28);
       if (nearCurveCandidates.length > 0) {
         nearCurveCandidates.sort((a, b) => a.dist2D - b.dist2D);
@@ -1979,12 +2517,13 @@
           channelLabel: picked.channelLabel,
           color: picked.color
         };
-        updateChart();
+        updateHarmonicHudBadge();
+        updateChart2D();
         renderHarmonicDiagnostics();
         return;
       }
 
-      // 步驟 3：若未直接點在曲線上，檢查是否點擊了啟用中的傳動軸系參考標線（±6px 內）
+      // 若未點在曲線上，檢查是否點擊了啟用中的 A~I 軸系參考線（±6px 內）
       let nearestMarker = null;
       let minPixelDist = 6;
       getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
@@ -2012,12 +2551,12 @@
           channelLabel: `${nearestMarker.shaft.id}·${getShaftEnglishName(nearestMarker.shaft)} (${nearestMarker.m.order})`,
           color: nearestMarker.shaft.color
         };
-        updateChart();
+        updateHarmonicHudBadge();
+        updateChart2D();
         renderHarmonicDiagnostics();
         return;
       }
 
-      // 步驟 4：若點擊在空白背景區域，仍鎖定該 X 位置振幅最大的通道數據點（包含 0 RPM 節點）
       if (channelCandidates.length > 0) {
         channelCandidates.sort((a, b) => b.ips - a.ips);
         const fallback = channelCandidates[0];
@@ -2027,7 +2566,8 @@
           channelLabel: fallback.channelLabel,
           color: fallback.color
         };
-        updateChart();
+        updateHarmonicHudBadge();
+        updateChart2D();
         renderHarmonicDiagnostics();
       }
     }
@@ -2170,10 +2710,11 @@
     }
 
     /**
-     * 11. 高振動峰值與傳動部件對照表（拋物線內插精確值 + 基準線 Δ% 變化率 + 基準倍數統一以 X 表示）
+     * 11. 高振動峰值與傳動部件對照表（與 2D 向量圖完全共用 extractGlobalTopPeaksInWindow 原始 Bin 結果，零誤差對齊）
      */
     function updateTopPeaksTable() {
       const tbody = document.getElementById('top-peaks-tbody');
+      if (!tbody) return;
       const visibleDatasets = state.datasets.filter(d => d.visible);
       const baselineDs = state.baselineDatasetId
         ? state.datasets.find(d => d.id === state.baselineDatasetId)
@@ -2181,50 +2722,21 @@
       const mainRotor1R = getMainRotor1RRpm();
 
       if (visibleDatasets.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400 font-sans">尚無頻譜峰值資料，請先匯入 AIRVIB .TXT 檔案</td></tr>`;
+        tbody.innerHTML = state.datasets.length > 0
+          ? `<tr><td colspan="7" class="py-6 text-center text-slate-400 font-sans">目前圖表已隱藏（左側保留 ${state.datasets.length} 個通道），請勾選通道或點「全選」恢復顯示</td></tr>`
+          : `<tr><td colspan="7" class="py-6 text-center text-slate-400 font-sans">尚無頻譜峰值資料，請先匯入 AIRVIB .TXT 檔案</td></tr>`;
         return;
       }
 
-      const allPeaks = [];
-      visibleDatasets.forEach(ds => {
-        for (let i = 1; i < ds.points.length - 1; i++) {
-          const pt = ds.points[i];
-          if (pt.rpm < state.highpassRpm || pt.rpm <= 0) continue;
-          const prev2Ok = i < 2 ? true : pt.ips > ds.points[i - 2].ips;
-          const next2Ok = i >= ds.points.length - 2 ? true : pt.ips > ds.points[i + 2].ips;
-          if (
-            pt.ips > ds.points[i - 1].ips &&
-            pt.ips >= ds.points[i + 1].ips &&
-            prev2Ok &&
-            next2Ok
-          ) {
-            const interp = interpolateSubBinPeak(ds.points, i);
-            if (interp.ips >= 0.02) {
-              allPeaks.push({
-                dsId: ds.id,
-                channel: ds.channel,
-                channelLabel: ds.label,
-                color: ds.color,
-                rpm: interp.rpm,
-                ips: interp.ips
-              });
-            }
-          }
-        }
-      });
-
-      allPeaks.sort((a, b) => {
-        if (Math.abs(b.ips - a.ips) > 1e-9) return b.ips - a.ips;
-        return a.channel - b.channel;
-      });
-      const top10 = allPeaks.slice(0, 10);
+      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
+      const top10 = extractGlobalTopPeaksInWindow(visibleDatasets, xMinVis, xMaxVis, 10);
 
       if (top10.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-500 font-sans">目前頻段內所有振動峰值皆低於 0.02 IPS（Excellent 極佳狀態）</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-500 font-sans">目前顯示頻段內無有效局部峰值</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = top10.map((pk, idx) => {
+      tbody.innerHTML = top10.map((pk) => {
         const sev = classifyVibrationSeverity(pk.ips);
         const matches = matchFrequencyToDrivetrain(pk.rpm);
         const locName = getChannelLocationName(pk.channel);
@@ -2247,7 +2759,7 @@
             const pctChange = ((pk.ips - baseAmp) / baseAmp) * 100;
             const isImproved = pctChange < 0;
             baselineCompareHtml = `
-              <div class="text-[10px] font-semibold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="基準線振幅: ${baseAmp.toFixed(4)} IPS">
+              <div class="text-[10px] font-semibold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="基準線原始 Bin 最大振幅: ${baseAmp.toFixed(4)} IPS">
                 vs 基準: ${pctChange > 0 ? '+' : ''}${pctChange.toFixed(1)}%
               </div>
             `;
@@ -2270,7 +2782,7 @@
 
         return `
           <tr class="hover:bg-slate-50 transition">
-            <td class="py-2 px-3 text-slate-500 font-semibold">${idx + 1}</td>
+            <td class="py-2 px-3 text-slate-500 font-semibold">${pk.rank}</td>
             <td class="py-2 px-3 font-sans">
               <div class="flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${safeColor}"></span>
@@ -2307,7 +2819,7 @@
             channelLabel: btn.dataset.focusLabel,
             color: btn.dataset.focusColor
           };
-          updateChart();
+          syncActiveViews();
           renderHarmonicDiagnostics();
           document.getElementById('harmonic-analysis-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
@@ -2315,33 +2827,1642 @@
     }
 
     /**
-     * 12A. 僅清除頻譜數據（保留工單資訊與基準轉速）
+     * 12. Three.js 3D 獨立通道垂直曲面瀑布圖引擎（共用 CHANNEL_COLORS、階次軸同步、A~I 參考線、完整中文測點名稱與各通道獨立 Top-10）
      */
-    function resetSpectrumData() {
-      state.datasets = [];
-      state.baselineDatasetId = null;
-      state.selectedPeak = null;
-      state.currentZoomTransform = d3.zoomIdentity;
-      state.visibleRpmDomain = null;
+    const WORLD_W = 160;
+    const WORLD_H = 54;
+    const REF_CAM_DIST = 215;
 
-      const fileInput = document.getElementById('file-input');
-      if (fileInput) fileInput.value = '';
+    const threeState = {
+      initialized: false,
+      failed: false,
+      renderer: null,
+      scene: null,
+      camera: null,
+      controls: null,
+      dataGroup: null,
+      floorMesh: null,
+      cursorLine: null,
+      cursorDotsGroup: null,
+      cursorDotsPool: [],
+      sharedSphereGeo: null,
+      sharedPeakHaloTex: null,
+      sharedPeakCoreMat: null,
+      sharedPeakLabelTexMap: {},
+      peakMarkers: [], // [{ core, halo, label, phase }]
+      raycaster: null,
+      pointerNdc: null,
+      ribbonMeshes: [],
+      channelInfos: [], // [{ ds, zPos }]
+      rafId: null,
+      activePreset: 'iso',
+      cameraTween: null,
+      lastXMin: 0,
+      lastXMax: 6000,
+      lastMaxIps: 1.0,
+      lastWorldD: 60,
+      pointerDownPos: null
+    };
 
-      document.querySelectorAll('.zoom-preset-btn').forEach(b => {
-        b.classList.remove('bg-cyan-50', 'text-cyan-700', 'font-semibold');
-        b.classList.add('text-slate-700');
-        if (b.dataset.zoomPreset === 'full') {
-          b.classList.add('bg-cyan-50', 'text-cyan-700', 'font-semibold');
+    function get3DDistScale() {
+      if (!threeState.initialized || !threeState.camera || !threeState.controls) return 1;
+      const dist = threeState.camera.position.distanceTo(threeState.controls.target);
+      return Math.max(0.45, Math.min(1.35, dist / REF_CAM_DIST));
+    }
+
+    function disposeObject3D(root) {
+      if (!root) return;
+      root.traverse(obj => {
+        if (obj.geometry && !obj.isSprite && !(obj.userData && obj.userData.sharedGeometry)) {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(m => {
+            if (m.userData && m.userData.sharedMaterial) return;
+            if (m.map && !(m.userData && m.userData.sharedTexture)) {
+              m.map.dispose();
+            }
+            m.dispose();
+          });
+        }
+      });
+    }
+
+    function ensurePeakSharedAssets() {
+      if (!threeState.sharedSphereGeo) {
+        threeState.sharedSphereGeo = new THREE.SphereGeometry(1, 14, 14);
+      }
+
+      if (!threeState.sharedPeakCoreMat) {
+        threeState.sharedPeakCoreMat = new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          depthTest: false
+        });
+        threeState.sharedPeakCoreMat.userData = { sharedMaterial: true };
+      }
+
+      if (!threeState.sharedPeakHaloTex) {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const cx = size / 2;
+        const cy = size / 2;
+
+        // 柔和紅色光暈 + 清晰脈衝紅環（採 NormalBlending 在淺色暖白背景極具對比度）
+        const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.48);
+        grad.addColorStop(0, 'rgba(239, 68, 68, 0.90)');
+        grad.addColorStop(0.32, 'rgba(239, 68, 68, 0.50)');
+        grad.addColorStop(0.68, 'rgba(220, 38, 38, 0.16)');
+        grad.addColorStop(1, 'rgba(220, 38, 38, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.29, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.92)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        threeState.sharedPeakHaloTex = tex;
+      }
+
+      for (let rank = 1; rank <= 10; rank++) {
+        if (!threeState.sharedPeakLabelTexMap[rank]) {
+          const canvas = document.createElement('canvas');
+          canvas.width = 76;
+          canvas.height = 56;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.font = 'bold 38px "JetBrains Mono", "Inter", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 8;
+          ctx.strokeStyle = 'rgba(252, 250, 244, 0.96)';
+          ctx.strokeText(String(rank), canvas.width / 2, canvas.height - 6);
+          ctx.fillStyle = '#b91c1c';
+          ctx.fillText(String(rank), canvas.width / 2, canvas.height - 6);
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+          threeState.sharedPeakLabelTexMap[rank] = tex;
+        }
+      }
+    }
+
+    function createTextSprite(text, options = {}) {
+      const {
+        font = 'bold 28px "JetBrains Mono", monospace',
+        color = '#334155',
+        bgColor = null,
+        borderColor = null,
+        paddingX = 12,
+        paddingY = 6,
+        scaleFactor = 0.09,
+        radius = 8
+      } = options;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = font;
+      const metrics = ctx.measureText(text);
+      const textW = Math.ceil(metrics.width);
+      const fontMatch = font.match(/(\d+)px/);
+      const fontSize = fontMatch ? parseInt(fontMatch[1], 10) : 28;
+      const textH = Math.ceil(fontSize * 1.25);
+
+      canvas.width = Math.max(16, textW + paddingX * 2);
+      canvas.height = Math.max(16, textH + paddingY * 2);
+
+      if (bgColor || borderColor) {
+        const w = canvas.width - 2;
+        const h = canvas.height - 2;
+        const x = 1;
+        const y = 1;
+        const r = Math.min(radius, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        if (bgColor) {
+          ctx.fillStyle = bgColor;
+          ctx.fill();
+        }
+        if (borderColor) {
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      ctx.font = font;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.needsUpdate = true;
+
+      const mat = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(canvas.width * scaleFactor, canvas.height * scaleFactor, 1);
+      return sprite;
+    }
+
+    function hide3DCursor() {
+      if (threeState.cursorLine) threeState.cursorLine.visible = false;
+      threeState.cursorDotsPool.forEach(entry => {
+        entry.group.visible = false;
+      });
+    }
+
+    function getCursorDotPoolEntry(idx) {
+      if (idx < threeState.cursorDotsPool.length) {
+        return threeState.cursorDotsPool[idx];
+      }
+      const group = new THREE.Group();
+      group.visible = false;
+
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        depthTest: false
+      });
+      const rim = new THREE.Mesh(threeState.sharedSphereGeo, rimMat);
+      rim.userData = { sharedGeometry: true };
+      rim.renderOrder = 54;
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        depthTest: false
+      });
+      const core = new THREE.Mesh(threeState.sharedSphereGeo, coreMat);
+      core.userData = { sharedGeometry: true };
+      core.renderOrder = 55;
+
+      group.add(rim);
+      group.add(core);
+      threeState.cursorDotsGroup.add(group);
+
+      const entry = { group, rim, core, isPrimary: false };
+      threeState.cursorDotsPool.push(entry);
+      return entry;
+    }
+
+    function update3DCursorDotScales() {
+      const ds = get3DDistScale();
+      threeState.cursorDotsPool.forEach(entry => {
+        if (!entry.group.visible) return;
+        const coreR = (entry.isPrimary ? 0.50 : 0.36) * ds;
+        const rimR = coreR * 1.32;
+        entry.core.scale.setScalar(coreR);
+        entry.rim.scale.setScalar(rimR);
+      });
+    }
+
+    function update3DPeakPulseAndScales(now) {
+      if (threeState.peakMarkers.length === 0) return;
+      const distScale = get3DDistScale();
+      const coreR = 0.48 * distScale;
+      const labelW = 3.25 * distScale;
+      const labelH = 2.40 * distScale;
+
+      for (let i = 0; i < threeState.peakMarkers.length; i++) {
+        const entry = threeState.peakMarkers[i];
+        entry.core.scale.setScalar(coreR);
+        entry.label.scale.set(labelW, labelH, 1);
+
+        // 紅色光暈平滑脈衝閃爍動畫
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0062 + entry.phase);
+        const haloSize = (1.55 + pulse * 1.45) * distScale;
+        entry.halo.scale.set(haloSize, haloSize, 1);
+        entry.halo.material.opacity = 0.36 + 0.60 * (1 - pulse * 0.52);
+      }
+    }
+
+    function getCameraPresetPose(preset) {
+      const halfD = threeState.lastWorldD / 2;
+      if (preset === 'front') {
+        return {
+          pos: new THREE.Vector3(0, WORLD_H * 0.48, Math.max(190, halfD + 150)),
+          target: new THREE.Vector3(0, WORLD_H * 0.42, 0)
+        };
+      }
+      if (preset === 'top') {
+        return {
+          pos: new THREE.Vector3(0, 196, Math.max(24, halfD * 0.45)),
+          target: new THREE.Vector3(0, 0, 0)
+        };
+      }
+      return {
+        pos: new THREE.Vector3(96, 68, Math.max(150, halfD + 108)),
+        target: new THREE.Vector3(0, WORLD_H * 0.28, 0)
+      };
+    }
+
+    function applyCameraPreset(preset, immediate = false) {
+      threeState.activePreset = preset;
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        const active = btn.dataset.camPreset === preset;
+        btn.classList.toggle('bg-cyan-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('font-bold', active);
+        btn.classList.toggle('text-cyan-800', !active);
+        btn.classList.toggle('hover:bg-cyan-100', !active);
+      });
+
+      if (!threeState.initialized) return;
+      const pose = getCameraPresetPose(preset);
+      if (immediate) {
+        threeState.cameraTween = null;
+        threeState.camera.position.copy(pose.pos);
+        threeState.controls.target.copy(pose.target);
+        threeState.controls.update();
+      } else {
+        threeState.cameraTween = {
+          startPos: threeState.camera.position.clone(),
+          endPos: pose.pos,
+          startTarget: threeState.controls.target.clone(),
+          endTarget: pose.target,
+          startTime: performance.now(),
+          duration: 420
+        };
+      }
+    }
+
+    function showWebGLFallback(msg) {
+      threeState.failed = true;
+      const fallback = document.getElementById('webgl-fallback');
+      const reason = document.getElementById('webgl-fallback-reason');
+      if (reason) reason.textContent = msg;
+      if (fallback) fallback.classList.remove('hidden');
+    }
+
+    function ensure3DInitialized() {
+      if (threeState.initialized || threeState.failed) return !threeState.failed;
+      if (typeof THREE === 'undefined' || typeof THREE.OrbitControls === 'undefined') {
+        showWebGLFallback('Three.js 或 OrbitControls CDN 無法載入，請確認網路連線或切換回「2D 向量頻譜」。');
+        return false;
+      }
+
+      const host = document.getElementById('chart-3d-canvas-host');
+      if (!host) return false;
+
+      try {
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setClearColor(0xfcfaf4, 1);
+
+        const w = Math.max(200, host.clientWidth || 800);
+        const h = Math.max(200, host.clientHeight || 480);
+        renderer.setSize(w, h, false);
+        host.innerHTML = '';
+        host.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xfcfaf4);
+
+        const camera = new THREE.PerspectiveCamera(38, w / h, 1, 1200);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.screenSpacePanning = true;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minPolarAngle = 0.04;
+        controls.minDistance = 42;
+        controls.maxDistance = 460;
+        controls.addEventListener('start', () => {
+          threeState.cameraTween = null;
+        });
+
+        const dataGroup = new THREE.Group();
+        scene.add(dataGroup);
+
+        ensurePeakSharedAssets();
+
+        // 1 條貫穿多通道並延伸至背牆的動態對齊虛線
+        const cursorGeo = new THREE.BufferGeometry();
+        cursorGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+        const cursorMat = new THREE.LineDashedMaterial({
+          color: 0x0f172a,
+          dashSize: 2.0,
+          gapSize: 1.4,
+          transparent: true,
+          opacity: 0.85,
+          depthTest: false
+        });
+        const cursorLine = new THREE.Line(cursorGeo, cursorMat);
+        cursorLine.visible = false;
+        cursorLine.renderOrder = 50;
+        cursorLine.frustumCulled = false;
+        scene.add(cursorLine);
+
+        // 跨通道精簡比例游標節點池
+        const cursorDotsGroup = new THREE.Group();
+        scene.add(cursorDotsGroup);
+
+        threeState.renderer = renderer;
+        threeState.scene = scene;
+        threeState.camera = camera;
+        threeState.controls = controls;
+        threeState.dataGroup = dataGroup;
+        threeState.cursorLine = cursorLine;
+        threeState.cursorDotsGroup = cursorDotsGroup;
+        threeState.raycaster = new THREE.Raycaster();
+        threeState.pointerNdc = new THREE.Vector2();
+        threeState.initialized = true;
+
+        applyCameraPreset('iso', true);
+
+        const dom = renderer.domElement;
+        dom.addEventListener('pointerdown', (e) => {
+          threeState.pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        let move3DRaf = null;
+        let last3DEvent = null;
+        dom.addEventListener('pointermove', (e) => {
+          if (state.viewMode !== '3d' || state.isPrinting) return;
+          last3DEvent = e;
+          if (move3DRaf === null) {
+            move3DRaf = requestAnimationFrame(() => {
+              move3DRaf = null;
+              if (last3DEvent && state.viewMode === '3d' && !state.isPrinting) {
+                handle3DPointerMove(last3DEvent);
+              }
+            });
+          }
+        });
+
+        dom.addEventListener('pointerleave', () => {
+          hide3DCursor();
+          document.getElementById('floating-tooltip').classList.add('hidden');
+        });
+
+        dom.addEventListener('pointerup', (e) => {
+          if (!threeState.pointerDownPos) return;
+          const dist = Math.hypot(e.clientX - threeState.pointerDownPos.x, e.clientY - threeState.pointerDownPos.y);
+          threeState.pointerDownPos = null;
+          if (dist < 6 && state.viewMode === '3d') {
+            handle3DClick(e);
+          }
+        });
+
+        dom.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          stop3DLoop();
+        });
+
+        return true;
+      } catch (err) {
+        console.error('WebGL initialization failed:', err);
+        showWebGLFallback('瀏覽器目前無法建立 WebGL 繪圖環境，請切換回「2D 向量頻譜」繼續使用。');
+        return false;
+      }
+    }
+
+    /**
+     * 擷取指定通道在目前 X 視窗範圍 [xMinVis, xMaxVis] 內的精確邊界內插點列
+     */
+    function extractWindowedRibbonSamples(ds, xMinVis, xMaxVis) {
+      const pts = ds.points;
+      if (!pts || pts.length < 2) return [];
+      const dsMax = pts[pts.length - 1].rpm;
+      if (xMinVis >= dsMax || xMaxVis <= 0) return [];
+
+      const safeIps = (p) => (p.rpm < state.highpassRpm ? 0 : p.ips);
+      const raw = [];
+
+      const clampLeft = Math.max(0, xMinVis);
+      const clampRight = Math.min(dsMax, xMaxVis);
+
+      // 左邊界內插
+      if (clampLeft > 0) {
+        const rightIdx = Math.min(pts.length - 1, Math.ceil(clampLeft / ds.binStep));
+        const leftIdx = Math.max(0, rightIdx - 1);
+        const pL = pts[leftIdx];
+        const pR = pts[rightIdx];
+        const t = pR.rpm > pL.rpm ? (clampLeft - pL.rpm) / (pR.rpm - pL.rpm) : 0;
+        const interpVal = clampLeft < state.highpassRpm ? 0 : safeIps(pL) + (safeIps(pR) - safeIps(pL)) * t;
+        raw.push({ rpm: clampLeft, ips: Math.max(0, interpVal) });
+      }
+
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.rpm > clampLeft && p.rpm < clampRight) {
+          raw.push({ rpm: p.rpm, ips: safeIps(p) });
+        } else if (i === 0 && clampLeft === 0) {
+          raw.push({ rpm: p.rpm, ips: safeIps(p) });
+        }
+      }
+
+      // 右邊界內插
+      if (clampRight > clampLeft) {
+        const rightIdx = Math.min(pts.length - 1, Math.ceil(clampRight / ds.binStep));
+        const leftIdx = Math.max(0, rightIdx - 1);
+        const pL = pts[leftIdx];
+        const pR = pts[rightIdx];
+        const t = pR.rpm > pL.rpm ? (clampRight - pL.rpm) / (pR.rpm - pL.rpm) : 0;
+        const interpVal = clampRight < state.highpassRpm ? 0 : safeIps(pL) + (safeIps(pR) - safeIps(pL)) * t;
+        raw.push({ rpm: clampRight, ips: Math.max(0, interpVal) });
+      }
+
+      if (raw.length < 2) return [];
+      const MAX_RIBBON_PTS = 1024;
+      if (raw.length <= MAX_RIBBON_PTS) return raw;
+
+      const out = [raw[0]];
+      const step = (raw.length - 2) / (MAX_RIBBON_PTS - 2);
+      for (let b = 0; b < MAX_RIBBON_PTS - 2; b++) {
+        const s = 1 + Math.floor(b * step);
+        const e = Math.min(raw.length - 1, 1 + Math.floor((b + 1) * step));
+        let best = raw[s];
+        for (let k = s + 1; k < e; k++) {
+          if (raw[k].ips > best.ips) best = raw[k];
+        }
+        out.push(best);
+      }
+      out.push(raw[raw.length - 1]);
+      return out;
+    }
+
+    function rebuild3DScene() {
+      if (!ensure3DInitialized()) return;
+      ensurePeakSharedAssets();
+
+      const { dataGroup } = threeState;
+
+      disposeObject3D(dataGroup);
+      while (dataGroup.children.length > 0) {
+        dataGroup.remove(dataGroup.children[0]);
+      }
+      threeState.ribbonMeshes = [];
+      threeState.channelInfos = [];
+      threeState.peakMarkers = [];
+      threeState.floorMesh = null;
+      hide3DCursor();
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
+      const spanX = Math.max(1, xMaxVis - xMinVis);
+      const maxIps = computeEffectiveMaxIps(visibleDatasets, xMinVis, xMaxVis);
+
+      const channelCount = visibleDatasets.length;
+      const worldD = channelCount <= 1 ? 42 : Math.max(54, Math.min(118, (channelCount - 1) * 16 + 22));
+      const zHalf = worldD / 2;
+      const zFront = channelCount <= 1 ? 0 : zHalf - 8;
+      const zBack = channelCount <= 1 ? 0 : -zHalf + 8;
+
+      threeState.lastXMin = xMinVis;
+      threeState.lastXMax = xMaxVis;
+      threeState.lastMaxIps = maxIps;
+      threeState.lastWorldD = worldD;
+
+      const mapX = (rpm) => ((rpm - xMinVis) / spanX - 0.5) * WORLD_W;
+      const mapY = (ips) => Math.max(0, Math.min(WORLD_H * 1.15, (ips / maxIps) * WORLD_H));
+
+      // 底板平面（亦作為跨通道游標射線偵測平面）
+      const floorGeo = new THREE.PlaneGeometry(WORLD_W, worldD);
+      const floorMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e8, side: THREE.DoubleSide });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.y = -0.15;
+      floorMesh.renderOrder = 0;
+      dataGroup.add(floorMesh);
+      threeState.floorMesh = floorMesh;
+
+      // X / Z 底板外框與格線
+      const gridMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1 });
+      const backGridMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0 });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x64748b });
+      const framePts = [
+        new THREE.Vector3(-WORLD_W / 2, 0, zHalf),
+        new THREE.Vector3(WORLD_W / 2, 0, zHalf),
+        new THREE.Vector3(WORLD_W / 2, 0, -zHalf),
+        new THREE.Vector3(-WORLD_W / 2, 0, -zHalf),
+        new THREE.Vector3(-WORLD_W / 2, 0, zHalf)
+      ];
+      dataGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(framePts), edgeMat));
+
+      // 依 state.xAxisMode 同步計算 X 軸刻度與標題（Frequency / Main Rotor 階次 / Engine 階次）
+      const mainRotor1R = getMainRotor1RRpm();
+      const engine1E = getEngine1ERpm();
+      const useMainRotorOrder = state.xAxisMode === 'main-rotor' && mainRotor1R && mainRotor1R > 0;
+      const useEngineOrder = state.xAxisMode === 'engine' && engine1E && engine1E > 0;
+
+      let xTickSpecs = [];
+      let xTitleText = 'Frequency (RPM)';
+
+      if (useMainRotorOrder || useEngineOrder) {
+        const unitRpm = useMainRotorOrder ? mainRotor1R : engine1E;
+        xTitleText = useMainRotorOrder
+          ? `Main Rotor Order (1X = ${Math.round(mainRotor1R)} RPM)`
+          : `Engine Order (1X = ${Math.round(engine1E)} RPM)`;
+
+        const ordMin = xMinVis / unitRpm;
+        const ordMax = xMaxVis / unitRpm;
+        let intOrders = Array.from(new Set(d3.ticks(ordMin, ordMax, 6).map(v => Math.round(v)).filter(v => v >= 0)));
+        if (intOrders.length < 2) {
+          intOrders = [];
+          for (let o = Math.max(0, Math.ceil(ordMin)); o <= Math.floor(ordMax); o++) {
+            intOrders.push(o);
+          }
+        }
+        if (intOrders.length >= 1) {
+          xTickSpecs = intOrders
+            .map(o => ({ rpm: o * unitRpm, label: `${o}X` }))
+            .filter(t => t.rpm >= xMinVis - 1e-6 && t.rpm <= xMaxVis + 1e-6);
+        } else {
+          xTickSpecs = d3.ticks(ordMin, ordMax, 5)
+            .filter(o => o >= 0)
+            .map(o => ({ rpm: o * unitRpm, label: `${o.toFixed(1)}X` }))
+            .filter(t => t.rpm >= xMinVis - 1e-6 && t.rpm <= xMaxVis + 1e-6);
+        }
+      } else {
+        xTickSpecs = Array.from(new Set(d3.ticks(xMinVis, xMaxVis, 6).map(v => Math.round(v)).filter(v => v >= xMinVis && v <= xMaxVis)))
+          .map(rpmTick => ({ rpm: rpmTick, label: rpmTick.toLocaleString() }));
+      }
+
+      xTickSpecs.forEach(tick => {
+        const tx = mapX(tick.rpm);
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(tx, 0, -zHalf),
+            new THREE.Vector3(tx, 0, zHalf)
+          ]),
+          gridMat
+        ));
+
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(tx, 0, -zHalf),
+            new THREE.Vector3(tx, WORLD_H, -zHalf)
+          ]),
+          backGridMat
+        ));
+
+        const lbl = createTextSprite(tick.label, {
+          font: '600 24px "JetBrains Mono", monospace',
+          color: '#475569',
+          scaleFactor: 0.115
+        });
+        lbl.position.set(tx, -2.5, zHalf + 6);
+        dataGroup.add(lbl);
+      });
+
+      const xTitle = createTextSprite(xTitleText, {
+        font: 'bold 26px "Inter", sans-serif',
+        color: '#0f172a',
+        scaleFactor: 0.12
+      });
+      xTitle.position.set(0, -3.5, zHalf + 15);
+      dataGroup.add(xTitle);
+
+      // Y 軸（振幅 IPS）格線與刻度標籤
+      const yTicks = d3.ticks(0, maxIps, 5).filter(v => v >= 0 && v <= maxIps * 1.001);
+      yTicks.forEach(ipsTick => {
+        const ty = mapY(ipsTick);
+        dataGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, ty, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ty, -zHalf)
+          ]),
+          gridMat
+        ));
+
+        const lbl = createTextSprite(ipsTick.toFixed(2), {
+          font: '600 24px "JetBrains Mono", monospace',
+          color: '#475569',
+          scaleFactor: 0.115
+        });
+        lbl.position.set(-WORLD_W / 2 - 8, ty, -zHalf);
+        dataGroup.add(lbl);
+      });
+
+      // 背牆左/右垂直邊框
+      dataGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-WORLD_W / 2, 0, -zHalf),
+          new THREE.Vector3(-WORLD_W / 2, WORLD_H, -zHalf),
+          new THREE.Vector3(WORLD_W / 2, WORLD_H, -zHalf),
+          new THREE.Vector3(WORLD_W / 2, 0, -zHalf)
+        ]),
+        edgeMat
+      ));
+
+      const yTitle = createTextSprite('Amplitude (IPS)', {
+        font: 'bold 26px "Inter", sans-serif',
+        color: '#0f172a',
+        scaleFactor: 0.12
+      });
+      yTitle.position.set(-WORLD_W / 2 - 14, WORLD_H + 4.5, -zHalf);
+      dataGroup.add(yTitle);
+
+      // 3D Alert (0.10) 與 Alarm (0.25) 水平警戒框線
+      [
+        { val: 0.10, color: 0xd97706, label: 'Alert 0.10' },
+        { val: 0.25, color: 0xe11d48, label: 'Alarm 0.25' }
+      ].forEach(ref => {
+        if (ref.val <= maxIps) {
+          const ry = mapY(ref.val);
+          const refMat = new THREE.LineDashedMaterial({ color: ref.color, dashSize: 2.5, gapSize: 2, transparent: true, opacity: 0.78 });
+          const refGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, ry, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ry, -zHalf),
+            new THREE.Vector3(WORLD_W / 2, ry, zHalf)
+          ]);
+          const refLine = new THREE.Line(refGeo, refMat);
+          refLine.computeLineDistances();
+          dataGroup.add(refLine);
+
+          const refLbl = createTextSprite(ref.label, {
+            font: 'bold 20px "JetBrains Mono", monospace',
+            color: ref.val > 0.2 ? '#e11d48' : '#b45309',
+            bgColor: 'rgba(255,255,255,0.9)',
+            borderColor: ref.val > 0.2 ? '#e11d48' : '#d97706',
+            scaleFactor: 0.1
+          });
+          refLbl.position.set(WORLD_W / 2 + 9, ry, -zHalf);
+          dataGroup.add(refLbl);
         }
       });
 
+      // 繪製 Ultrasport 496 A~I 軸系垂直虛線與防重疊標籤
+      const activeDtMarkers = [];
+      getActiveDrivetrainMarkers().forEach(({ shaft, m }) => {
+        if (m.rpm >= xMinVis && m.rpm <= xMaxVis) {
+          activeDtMarkers.push({ shaft, m, rx: mapX(m.rpm) });
+        }
+      });
+      activeDtMarkers.sort((a, b) => a.rx - b.rx);
+
+      const hasHarmonicLabels = Boolean(state.selectedPeak && visibleDatasets.length > 0);
+      const dtRowBaseY = hasHarmonicLabels ? (WORLD_H + 9.0) : (WORLD_H + 3.4);
+      const dtRowStepY = 4.2;
+      const dtRowLastRightX = [-9999, -9999, -9999, -9999];
+
+      activeDtMarkers.forEach(({ shaft, m, rx }) => {
+        const shaftMat = new THREE.LineDashedMaterial({
+          color: new THREE.Color(shaft.color),
+          dashSize: m.isPrimary ? 2.4 : 1.5,
+          gapSize: m.isPrimary ? 1.0 : 1.2,
+          transparent: true,
+          opacity: m.isPrimary ? 0.92 : 0.72
+        });
+        const shaftGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(rx, 0.06, zHalf),
+          new THREE.Vector3(rx, 0.06, -zHalf),
+          new THREE.Vector3(rx, WORLD_H, -zHalf)
+        ]);
+        const shaftLine = new THREE.Line(shaftGeo, shaftMat);
+        shaftLine.computeLineDistances();
+        shaftLine.renderOrder = 22;
+        dataGroup.add(shaftLine);
+
+        const labelText = `${shaft.id}·${getShaftEnglishName(shaft)} (${m.order})`;
+        const dtSprite = createTextSprite(labelText, {
+          font: 'bold 19px "JetBrains Mono", monospace',
+          color: '#ffffff',
+          bgColor: shaft.color,
+          paddingX: 10,
+          paddingY: 4,
+          scaleFactor: 0.082,
+          radius: 7
+        });
+        const halfW = dtSprite.scale.x / 2;
+        const cx = Math.max(-WORLD_W / 2 + halfW, Math.min(WORLD_W / 2 - halfW, rx));
+
+        let chosenRow = 0;
+        for (let r = 0; r < dtRowLastRightX.length; r++) {
+          if (cx - halfW >= dtRowLastRightX[r] + 1.4) {
+            chosenRow = r;
+            break;
+          }
+          if (r === dtRowLastRightX.length - 1) {
+            chosenRow = dtRowLastRightX.indexOf(Math.min(...dtRowLastRightX));
+          }
+        }
+        dtRowLastRightX[chosenRow] = cx + halfW;
+        const cy = dtRowBaseY + chosenRow * dtRowStepY;
+        dtSprite.position.set(cx, cy, -zHalf);
+        dtSprite.renderOrder = 32;
+        dataGroup.add(dtSprite);
+
+        if (Math.abs(cx - rx) > 0.8 || cy > WORLD_H + 4.0) {
+          const connLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(rx, WORLD_H, -zHalf),
+              new THREE.Vector3(cx, cy - dtSprite.scale.y * 0.48, -zHalf)
+            ]),
+            new THREE.LineBasicMaterial({ color: new THREE.Color(shaft.color), transparent: true, opacity: 0.55 })
+          );
+          connLine.renderOrder = 21;
+          dataGroup.add(connLine);
+        }
+      });
+
+      // 為每個可見通道建立「獨立通道垂直曲面」與各通道獨立 Top-10 紅色脈衝標記
+      visibleDatasets.forEach((ds, idx) => {
+        const zPos = channelCount === 1
+          ? 0
+          : zFront - (idx / (channelCount - 1)) * (zFront - zBack);
+
+        threeState.channelInfos.push({ ds, zPos });
+
+        const chGuide = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-WORLD_W / 2, 0.02, zPos),
+            new THREE.Vector3(WORLD_W / 2, 0.02, zPos)
+          ]),
+          new THREE.LineBasicMaterial({ color: ds.color, transparent: true, opacity: 0.55 })
+        );
+        dataGroup.add(chGuide);
+
+        // 取消 8 字截斷，完整顯示中文測點名稱並自動外移避免遮擋背牆
+        const locTag = getChannelLocationName(ds.channel);
+        const chLabelText = locTag ? `CH${ds.channel} · ${locTag}` : `CH${ds.channel}`;
+        const chSprite = createTextSprite(chLabelText, {
+          font: 'bold 22px "JetBrains Mono", "Inter", "Microsoft JhengHei", sans-serif',
+          color: '#ffffff',
+          bgColor: ds.color,
+          paddingX: 12,
+          paddingY: 5,
+          scaleFactor: 0.11,
+          radius: 8
+        });
+        chSprite.position.set(WORLD_W / 2 + 4 + chSprite.scale.x / 2, 2.5, zPos);
+        dataGroup.add(chSprite);
+
+        const samples = extractWindowedRibbonSamples(ds, xMinVis, xMaxVis);
+        if (samples.length < 2) return;
+
+        const segX = samples.length - 1;
+        const geo = new THREE.PlaneGeometry(WORLD_W, 1, segX, 1);
+        const posAttr = geo.attributes.position;
+        const crestPts = [];
+        const basePts = [];
+
+        for (let vi = 0; vi < posAttr.count; vi++) {
+          const isTopRow = posAttr.getY(vi) > 0;
+          const colIdx = vi % (segX + 1);
+          const s = samples[colIdx];
+          const wx = mapX(s.rpm);
+          const wy = isTopRow ? mapY(s.ips) : 0;
+          posAttr.setXYZ(vi, wx, wy, 0);
+        }
+        posAttr.needsUpdate = true;
+        geo.computeVertexNormals();
+
+        for (let i = 0; i < samples.length; i++) {
+          const wx = mapX(samples[i].rpm);
+          const wy = mapY(samples[i].ips);
+          crestPts.push(new THREE.Vector3(wx, wy + 0.05, 0));
+          basePts.push(new THREE.Vector3(wx, 0.03, 0));
+        }
+
+        const isBaseline = state.baselineDatasetId === ds.id;
+        const colorObj = new THREE.Color(ds.color);
+
+        const ribbonMat = new THREE.MeshBasicMaterial({
+          color: colorObj,
+          transparent: true,
+          opacity: isBaseline ? 0.18 : 0.36,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+
+        const ribbonMesh = new THREE.Mesh(geo, ribbonMat);
+        ribbonMesh.position.z = zPos;
+        ribbonMesh.renderOrder = idx + 1;
+        ribbonMesh.userData = { ds, samples, zPos };
+        dataGroup.add(ribbonMesh);
+        threeState.ribbonMeshes.push(ribbonMesh);
+
+        // 頂部邊緣亮線（基準線採用虛線）
+        const crestGeo = new THREE.BufferGeometry().setFromPoints(crestPts);
+        let crestLine;
+        if (isBaseline) {
+          const cMat = new THREE.LineDashedMaterial({ color: colorObj, dashSize: 2.0, gapSize: 1.4 });
+          crestLine = new THREE.Line(crestGeo, cMat);
+          crestLine.computeLineDistances();
+        } else {
+          const cMat = new THREE.LineBasicMaterial({ color: colorObj });
+          crestLine = new THREE.Line(crestGeo, cMat);
+        }
+        crestLine.position.z = zPos;
+        crestLine.renderOrder = idx + 10;
+        dataGroup.add(crestLine);
+
+        const baseLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(basePts),
+          new THREE.LineBasicMaterial({ color: colorObj, transparent: true, opacity: 0.45 })
+        );
+        baseLine.position.z = zPos;
+        dataGroup.add(baseLine);
+
+        // 3D 各通道維持獨立 Top-10 峰值（1~10 紅色脈衝標記）
+        const topPeaks = extractTopPeaksInWindow(ds, xMinVis, xMaxVis, 10);
+        topPeaks.forEach(pk => {
+          const px = mapX(pk.rpm);
+          const py = mapY(pk.ips);
+
+          const haloMat = new THREE.SpriteMaterial({
+            map: threeState.sharedPeakHaloTex,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            depthTest: false,
+            blending: THREE.NormalBlending
+          });
+          haloMat.userData = { sharedTexture: true };
+          const halo = new THREE.Sprite(haloMat);
+          halo.position.set(px, py, zPos);
+          halo.renderOrder = 40;
+          dataGroup.add(halo);
+
+          const core = new THREE.Mesh(threeState.sharedSphereGeo, threeState.sharedPeakCoreMat);
+          core.userData = { sharedGeometry: true };
+          core.position.set(px, py, zPos);
+          core.renderOrder = 42;
+          dataGroup.add(core);
+
+          const labelMat = new THREE.SpriteMaterial({
+            map: threeState.sharedPeakLabelTexMap[pk.rank],
+            transparent: true,
+            depthWrite: false,
+            depthTest: false
+          });
+          labelMat.userData = { sharedTexture: true };
+          const label = new THREE.Sprite(labelMat);
+          label.center.set(0.5, -0.35);
+          label.position.set(px, py, zPos);
+          label.renderOrder = 44;
+          dataGroup.add(label);
+
+          threeState.peakMarkers.push({
+            core,
+            halo,
+            label,
+            phase: idx * 0.55 + pk.rank * 0.35
+          });
+        });
+      });
+
+      // 同步 3D 場景中的倍頻標記 (0.5X ~ 可視上限)
+      if (state.selectedPeak && visibleDatasets.length > 0) {
+        const pk = state.selectedPeak;
+        const maxDomainRpm = getMaxDomainRpm();
+        const fullOrders = getDynamicHarmonicOrders(pk.rpm, maxDomainRpm);
+        let lastLabelX = -9999;
+
+        fullOrders.forEach(order => {
+          const hRpm = pk.rpm * order;
+          if (hRpm < xMinVis || hRpm > xMaxVis) return;
+          const hx = mapX(hRpm);
+          const isFund = order === 1;
+          const isSub = order === 0.5;
+          const hexColor = isFund ? '#dc2626' : isSub ? '#7c3aed' : '#d97706';
+
+          const hMat = new THREE.LineDashedMaterial({
+            color: new THREE.Color(hexColor),
+            dashSize: isFund ? 2.8 : 1.5,
+            gapSize: 1.4,
+            transparent: true,
+            opacity: isFund ? 0.95 : 0.72
+          });
+          const hGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(hx, 0.08, zHalf),
+            new THREE.Vector3(hx, 0.08, -zHalf),
+            new THREE.Vector3(hx, WORLD_H, -zHalf)
+          ]);
+          const hLine = new THREE.Line(hGeo, hMat);
+          hLine.computeLineDistances();
+          hLine.renderOrder = 25;
+          dataGroup.add(hLine);
+
+          if (hx - lastLabelX >= 10 || isFund || isSub) {
+            lastLabelX = hx;
+            const oLbl = createTextSprite(`${order}X`, {
+              font: 'bold 22px "JetBrains Mono", monospace',
+              color: hexColor,
+              bgColor: 'rgba(252,250,244,0.92)',
+              borderColor: hexColor,
+              paddingX: 8,
+              paddingY: 3,
+              scaleFactor: 0.095
+            });
+            oLbl.position.set(hx, WORLD_H + 3.5, -zHalf);
+            dataGroup.add(oLbl);
+          }
+        });
+      }
+
+      update3DPeakPulseAndScales(performance.now());
+      if (threeState.renderer && threeState.scene && threeState.camera) {
+        threeState.renderer.render(threeState.scene, threeState.camera);
+      }
+    }
+
+    function pick3DRibbon(event) {
+      if (!threeState.initialized || threeState.ribbonMeshes.length === 0) return null;
+      const rect = threeState.renderer.domElement.getBoundingClientRect();
+      threeState.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      threeState.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      threeState.raycaster.setFromCamera(threeState.pointerNdc, threeState.camera);
+      const hits = threeState.raycaster.intersectObjects(threeState.ribbonMeshes, false);
+      if (hits.length === 0) return null;
+
+      const hit = hits[0];
+      const { ds, samples, zPos } = hit.object.userData;
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const estRpm = threeState.lastXMin + (hit.point.x / WORLD_W + 0.5) * spanX;
+
+      let lo = 0;
+      let hi = samples.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].rpm < estRpm) lo = mid + 1;
+        else hi = mid;
+      }
+      let best = samples[lo];
+      if (lo > 0 && Math.abs(samples[lo - 1].rpm - estRpm) < Math.abs(best.rpm - estRpm)) {
+        best = samples[lo - 1];
+      }
+
+      const wx = ((best.rpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+      const wy = Math.max(0, Math.min(WORLD_H * 1.15, (best.ips / threeState.lastMaxIps) * WORLD_H));
+      return { ds, sample: best, wx, wy, zPos, hitPoint: hit.point };
+    }
+
+    function pick3DCursorTarget(event) {
+      if (!threeState.initialized || threeState.channelInfos.length === 0) return null;
+      const rect = threeState.renderer.domElement.getBoundingClientRect();
+      threeState.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      threeState.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      threeState.raycaster.setFromCamera(threeState.pointerNdc, threeState.camera);
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const halfW = WORLD_W / 2;
+      const halfD = threeState.lastWorldD / 2;
+
+      // 優先鎖定曲面命中點
+      const ribbonHits = threeState.raycaster.intersectObjects(threeState.ribbonMeshes, false);
+      if (ribbonHits.length > 0) {
+        const hit = ribbonHits[0];
+        const { ds } = hit.object.userData;
+        const estRpm = Math.max(
+          threeState.lastXMin,
+          Math.min(threeState.lastXMax, threeState.lastXMin + (hit.point.x / WORLD_W + 0.5) * spanX)
+        );
+        const idx = Math.min(ds.points.length - 1, Math.max(0, Math.round(estRpm / ds.binStep)));
+        const snappedRpm = Math.max(threeState.lastXMin, Math.min(threeState.lastXMax, ds.points[idx].rpm));
+        return { targetRpm: snappedRpm, primaryDsId: ds.id };
+      }
+
+      // 若游標位於通道間空隙或底板網格，亦同步顯示貫穿多通道的對齊虛線
+      if (threeState.floorMesh) {
+        const floorHits = threeState.raycaster.intersectObject(threeState.floorMesh, false);
+        if (floorHits.length > 0) {
+          const p = floorHits[0].point;
+          if (Math.abs(p.x) <= halfW && Math.abs(p.z) <= halfD) {
+            const estRpm = Math.max(
+              threeState.lastXMin,
+              Math.min(threeState.lastXMax, threeState.lastXMin + (p.x / WORLD_W + 0.5) * spanX)
+            );
+            let nearest = threeState.channelInfos[0];
+            let minDz = Infinity;
+            for (const info of threeState.channelInfos) {
+              const dz = Math.abs(info.zPos - p.z);
+              if (dz < minDz) {
+                minDz = dz;
+                nearest = info;
+              }
+            }
+            return { targetRpm: estRpm, primaryDsId: nearest ? nearest.ds.id : null };
+          }
+        }
+      }
+      return null;
+    }
+
+    function handle3DPointerMove(event) {
+      const target = pick3DCursorTarget(event);
+      const tooltipEl = document.getElementById('floating-tooltip');
+      if (!target) {
+        hide3DCursor();
+        tooltipEl.classList.add('hidden');
+        return;
+      }
+
+      const { targetRpm, primaryDsId } = target;
+      const spanX = Math.max(1, threeState.lastXMax - threeState.lastXMin);
+      const zHalf = threeState.lastWorldD / 2;
+      const wxLine = ((targetRpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+
+      const posAttr = threeState.cursorLine.geometry.attributes.position;
+      posAttr.setXYZ(0, wxLine, 0.22, zHalf);
+      posAttr.setXYZ(1, wxLine, 0.22, -zHalf);
+      posAttr.setXYZ(2, wxLine, WORLD_H, -zHalf);
+      posAttr.needsUpdate = true;
+      threeState.cursorLine.computeLineDistances();
+      threeState.cursorLine.visible = true;
+
+      threeState.cursorDotsPool.forEach(entry => {
+        entry.group.visible = false;
+      });
+
+      let hudHtml = '';
+      let ttHtml = '';
+      let displayRpm = Math.round(targetRpm);
+
+      threeState.channelInfos.forEach((info, idx) => {
+        const { ds, zPos } = info;
+        const safeColor = escapeHTML(ds.color);
+        const hiColor = escapeHTML(getHighlightTextColor(ds.color));
+        const locName = getChannelLocationName(ds.channel);
+        const locSuffix = locName ? ` · ${escapeHTML(locName)}` : '';
+        const isPrimary = ds.id === primaryDsId;
+        const inChannelRange = targetRpm >= 0 && targetRpm <= ds.maxRpm + ds.binStep * 0.5;
+
+        if (!inChannelRange) {
+          hudHtml += `
+            <span class="inline-flex items-center gap-1 opacity-60">
+              <span class="w-2 h-2 rounded-full border border-white/40" style="background-color:${safeColor}"></span>
+              <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+              <span class="text-slate-400">--</span>
+            </span>
+          `;
+          ttHtml += `
+            <div class="flex items-center justify-between gap-3 opacity-60">
+              <span class="flex items-center gap-1.5 min-w-0 truncate">
+                <span class="w-2 h-2 rounded-full shrink-0 border border-white/50" style="background-color:${safeColor}"></span>
+                <strong class="font-bold truncate" style="color:${hiColor}">CH${ds.channel}${locSuffix}</strong>
+              </span>
+              <span class="text-slate-400 text-[10px] shrink-0">超出範圍</span>
+            </div>
+          `;
+          return;
+        }
+
+        const binIdx = Math.min(ds.points.length - 1, Math.max(0, Math.round(targetRpm / ds.binStep)));
+        const pt = ds.points[binIdx];
+        const ipsVal = pt.rpm < state.highpassRpm ? 0 : pt.ips;
+        if (isPrimary) {
+          displayRpm = Math.round(pt.rpm);
+        }
+
+        const clampedRpm = Math.max(threeState.lastXMin, Math.min(threeState.lastXMax, pt.rpm));
+        const wx = ((clampedRpm - threeState.lastXMin) / spanX - 0.5) * WORLD_W;
+        const wy = Math.max(0, Math.min(WORLD_H * 1.15, (ipsVal / threeState.lastMaxIps) * WORLD_H));
+
+        const entry = getCursorDotPoolEntry(idx);
+        entry.isPrimary = isPrimary;
+        entry.core.material.color.set(ds.color);
+        entry.group.position.set(wx, wy, zPos);
+        entry.group.visible = pt.rpm >= threeState.lastXMin - ds.binStep && pt.rpm <= threeState.lastXMax + ds.binStep;
+
+        hudHtml += `
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full border border-white/40" style="background-color:${safeColor}"></span>
+            <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}:</strong>
+            <strong class="text-white">${ipsVal.toFixed(4)}</strong>
+          </span>
+        `;
+
+        ttHtml += `
+          <div class="flex items-center justify-between gap-3 ${isPrimary ? 'bg-white/10 rounded px-1.5 py-0.5 -mx-1.5' : ''}">
+            <span class="flex items-center gap-1.5 min-w-0 truncate">
+              <span class="w-2 h-2 rounded-full shrink-0 border border-white/50" style="background-color:${safeColor}"></span>
+              <span class="truncate">
+                <strong class="font-bold" style="color:${hiColor}">CH${ds.channel}${locSuffix}</strong>
+                <span class="text-slate-400 text-[10px] ml-0.5">(${Math.round(pt.rpm)})</span>
+              </span>
+            </span>
+            <span class="font-bold text-white shrink-0">${ipsVal.toFixed(4)} IPS</span>
+          </div>
+        `;
+      });
+
+      update3DCursorDotScales();
+
+      document.getElementById('hud-rpm').textContent = displayRpm.toLocaleString();
+      updateHoverOrderAndMatchHud(displayRpm);
+      document.getElementById('hud-channels').innerHTML = hudHtml;
+
+      document.getElementById('tt-header-label').textContent = '頻率 / 階次';
+      document.getElementById('tt-rpm').textContent = displayRpm.toLocaleString();
+      document.getElementById('tt-values').innerHTML = ttHtml;
+      tooltipEl.classList.remove('hidden');
+
+      const stageRect = document.getElementById('viewport-stage').getBoundingClientRect();
+      const tx = event.clientX - stageRect.left;
+      const ty = event.clientY - stageRect.top;
+      const ttW = tooltipEl.offsetWidth || 256;
+      const ttH = tooltipEl.offsetHeight || (36 + threeState.channelInfos.length * 22);
+      const posX = tx + ttW + 20 > stageRect.width - 8 ? Math.max(8, tx - ttW - 18) : tx + 18;
+      const posY = Math.max(8, Math.min(stageRect.height - ttH - 8, ty - ttH / 2));
+      tooltipEl.style.left = `${posX}px`;
+      tooltipEl.style.top = `${posY}px`;
+    }
+
+    function handle3DClick(event) {
+      const picked = pick3DRibbon(event);
+      if (!picked) return;
+      state.selectedPeak = {
+        rpm: picked.sample.rpm,
+        ips: picked.sample.ips,
+        channelLabel: picked.ds.label,
+        color: picked.ds.color
+      };
+      updateHarmonicHudBadge();
+      rebuild3DScene();
+      renderHarmonicDiagnostics();
+    }
+
+    function resize3D() {
+      if (!threeState.initialized) return;
+      const host = document.getElementById('chart-3d-canvas-host');
+      if (!host) return;
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w < 60 || h < 60) return;
+      threeState.camera.aspect = w / h;
+      threeState.camera.updateProjectionMatrix();
+      threeState.renderer.setSize(w, h, false);
+      update3DPeakPulseAndScales(performance.now());
+      update3DCursorDotScales();
+      threeState.renderer.render(threeState.scene, threeState.camera);
+    }
+
+    function start3DLoop() {
+      if (threeState.rafId !== null || !threeState.initialized) return;
+      const tick = (now) => {
+        if (state.viewMode !== '3d' || state.isPrinting) {
+          threeState.rafId = null;
+          return;
+        }
+        threeState.rafId = requestAnimationFrame(tick);
+
+        if (threeState.cameraTween) {
+          const tw = threeState.cameraTween;
+          const p = Math.min(1, (now - tw.startTime) / tw.duration);
+          const ease = 1 - Math.pow(1 - p, 3);
+          threeState.camera.position.lerpVectors(tw.startPos, tw.endPos, ease);
+          threeState.controls.target.lerpVectors(tw.startTarget, tw.endTarget, ease);
+          if (p >= 1) threeState.cameraTween = null;
+        }
+
+        threeState.controls.update();
+        update3DPeakPulseAndScales(now);
+        update3DCursorDotScales();
+        threeState.renderer.render(threeState.scene, threeState.camera);
+      };
+      threeState.rafId = requestAnimationFrame(tick);
+    }
+
+    function stop3DLoop() {
+      if (threeState.rafId !== null) {
+        cancelAnimationFrame(threeState.rafId);
+        threeState.rafId = null;
+      }
+    }
+
+    /**
+     * 13. 視圖模式切換器（2D 向量頻譜 ↔ 3D 多通道瀑布圖）與 2D / 3D 共用全景檢視
+     */
+    function applyPanoramaState() {
+      const appHeader = document.getElementById('app-header');
+      const appMain = document.getElementById('app-main');
+      const metaCard = document.getElementById('meta-info-card');
+      const sidebar = document.getElementById('left-sidebar');
+      const rightCol = document.getElementById('main-right-col');
+      const spectrumCard = document.getElementById('spectrum-main-card');
+      const harmonicCard = document.getElementById('harmonic-analysis-card');
+      const topPeaksCard = document.getElementById('top-peaks-card');
+      const stage = document.getElementById('viewport-stage');
+      const panoramaBtn = document.getElementById('btn-toggle-panorama');
+      const panoramaLabel = document.getElementById('panorama-label');
+      const iconEnter = document.getElementById('panorama-icon-enter');
+      const iconExit = document.getElementById('panorama-icon-exit');
+
+      const shouldExpand = !state.isPrinting && state.panoramaView;
+
+      // 隱藏其他資訊方塊，僅顯示頻譜圖表與其相關選單
+      if (appHeader) appHeader.classList.toggle('hidden', shouldExpand);
+      if (metaCard) metaCard.classList.toggle('hidden', shouldExpand);
+      if (sidebar) sidebar.classList.toggle('hidden', shouldExpand);
+      if (harmonicCard) harmonicCard.classList.toggle('hidden', shouldExpand);
+      if (topPeaksCard) topPeaksCard.classList.toggle('hidden', shouldExpand);
+
+      // 主容器切換全寬與極簡留白
+      if (appMain) {
+        appMain.classList.toggle('max-w-[1600px]', !shouldExpand);
+        appMain.classList.toggle('max-w-full', shouldExpand);
+        appMain.classList.toggle('px-3', !shouldExpand);
+        appMain.classList.toggle('sm:px-4', !shouldExpand);
+        appMain.classList.toggle('py-3', !shouldExpand);
+        appMain.classList.toggle('space-y-3', !shouldExpand);
+        appMain.classList.toggle('p-2', shouldExpand);
+      }
+
+      if (rightCol) {
+        rightCol.classList.toggle('lg:col-span-8', !shouldExpand);
+        rightCol.classList.toggle('lg:col-span-12', shouldExpand);
+        rightCol.classList.toggle('space-y-3', !shouldExpand);
+      }
+
+      if (spectrumCard) {
+        spectrumCard.classList.toggle('flex', shouldExpand);
+        spectrumCard.classList.toggle('flex-col', shouldExpand);
+        spectrumCard.classList.toggle('min-h-[calc(100vh-16px)]', shouldExpand);
+        spectrumCard.classList.toggle('lg:h-[calc(100vh-16px)]', shouldExpand);
+      }
+
+      if (stage) {
+        stage.classList.toggle('h-[430px]', !shouldExpand);
+        stage.classList.toggle('sm:h-[470px]', !shouldExpand);
+        stage.classList.toggle('h-[68vh]', shouldExpand);
+        stage.classList.toggle('sm:h-[74vh]', shouldExpand);
+        stage.classList.toggle('lg:h-auto', shouldExpand);
+        stage.classList.toggle('lg:flex-1', shouldExpand);
+        stage.classList.toggle('min-h-[460px]', shouldExpand);
+      }
+
+      if (panoramaBtn) {
+        panoramaBtn.classList.remove('hidden');
+        panoramaBtn.setAttribute('aria-pressed', shouldExpand ? 'true' : 'false');
+        panoramaBtn.classList.toggle('bg-cyan-600', shouldExpand);
+        panoramaBtn.classList.toggle('text-white', shouldExpand);
+        panoramaBtn.classList.toggle('border-cyan-600', shouldExpand);
+        panoramaBtn.classList.toggle('hover:bg-cyan-500', shouldExpand);
+        panoramaBtn.classList.toggle('bg-white', !shouldExpand);
+        panoramaBtn.classList.toggle('text-cyan-700', !shouldExpand);
+        panoramaBtn.classList.toggle('border-cyan-300', !shouldExpand);
+        panoramaBtn.classList.toggle('hover:bg-cyan-50', !shouldExpand);
+        panoramaBtn.title = shouldExpand
+          ? '還原完整工作區與其他資訊方塊（Esc）'
+          : '隱藏其他資訊方塊，僅顯示頻譜圖表與其相關選單（可按 Esc 退出）';
+      }
+      if (panoramaLabel) {
+        panoramaLabel.textContent = shouldExpand ? '退出全景檢視' : '全景檢視';
+      }
+      if (iconEnter) iconEnter.classList.toggle('hidden', shouldExpand);
+      if (iconExit) iconExit.classList.toggle('hidden', !shouldExpand);
+    }
+
+    function syncEmptyPlaceholder() {
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const totalCount = state.datasets.length;
+      const placeholder = document.getElementById('empty-chart-placeholder');
+      const titleEl = document.getElementById('empty-placeholder-title');
+      const descEl = document.getElementById('empty-placeholder-desc');
+
+      if (!placeholder) return;
+      placeholder.classList.toggle('hidden', visibleDatasets.length > 0);
+
+      if (visibleDatasets.length === 0 && titleEl && descEl) {
+        if (totalCount === 0) {
+          titleEl.textContent = '等待匯入 AIRVIB® 頻譜數據';
+          descEl.innerHTML = '請點擊右上角「<strong>匯入 AIRVIB .TXT 檔案</strong>」或直接將多個 <code class="font-mono-num text-cyan-700">.TXT</code> 檔案拖曳至左側上傳區，預設以無損 <strong>2D 向量頻譜</strong>顯示，並可隨時切換至 <strong>3D 瀑布圖</strong>檢視多通道空間分佈與 A～I 軸系參考線。';
+        } else {
+          titleEl.textContent = `圖表波形已清除（左側保留 ${totalCount} 個通道檔案）`;
+          descEl.innerHTML = '已載入的 <code class="font-mono-num text-cyan-700">.TXT</code> 檔案仍保留在左側清單，重新勾選任一通道或點擊「<strong>全選</strong>」即可恢復顯示。';
+        }
+      }
+    }
+
+    function syncActiveViews() {
+      syncEmptyPlaceholder();
+      updateHarmonicHudBadge();
+      updateZoomPresetUI();
+      if (state.viewMode === '2d' || state.isPrinting) {
+        updateChart2D();
+      } else {
+        rebuild3DScene();
+      }
+    }
+
+    function setViewMode(mode) {
+      if (mode !== '2d' && mode !== '3d') return;
+      state.viewMode = mode;
+
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        const isActive = btn.dataset.viewMode === mode;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.classList.toggle('bg-slate-900', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('font-bold', isActive);
+        btn.classList.toggle('shadow-2xs', isActive);
+        btn.classList.toggle('text-slate-600', !isActive);
+        btn.classList.toggle('font-semibold', !isActive);
+        btn.classList.toggle('hover:text-slate-900', !isActive);
+        btn.classList.toggle('hover:bg-slate-100', !isActive);
+      });
+
+      const wrapper2D = document.getElementById('chart-wrapper');
+      const wrapper3D = document.getElementById('chart-3d-wrapper');
+      const camGroup = document.getElementById('camera-presets-group');
+      document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
+
+      applyPanoramaState();
+
+      if (mode === '2d') {
+        stop3DLoop();
+        wrapper3D.classList.add('hidden');
+        wrapper2D.classList.remove('hidden');
+        camGroup.classList.add('hidden');
+        requestAnimationFrame(() => {
+          initChart2D();
+          updateTopPeaksTable();
+        });
+      } else {
+        wrapper2D.classList.add('hidden');
+        wrapper3D.classList.remove('hidden');
+        camGroup.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          if (ensure3DInitialized()) {
+            resize3D();
+            rebuild3DScene();
+            start3DLoop();
+          }
+          updateTopPeaksTable();
+        });
+      }
+      syncEmptyPlaceholder();
+      updateHarmonicHudBadge();
+      updateZoomPresetUI();
+    }
+
+    /**
+     * 14. 無損 SVG 與高解析 PNG 匯出（2D PNG >= 2400px 寬度）
+     */
+    function export2DSvg() {
+      const svgEl = document.getElementById('spectrum-svg');
+      if (!svgEl) return;
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      clone.setAttribute('shape-rendering', 'geometricPrecision');
+      const vb = (svgEl.getAttribute('viewBox') || '0 0 1200 600').split(/\s+/).map(Number);
+      const w = vb[2] || 1200;
+      const h = vb[3] || 600;
+      clone.setAttribute('width', w);
+      clone.setAttribute('height', h);
+
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', '#fcfaf4');
+      clone.insertBefore(bgRect, clone.firstChild);
+
+      const serialized = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `airvib_spectrum_${Date.now()}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCurrentPng() {
+      if (state.viewMode === '3d' && threeState.initialized) {
+        update3DPeakPulseAndScales(performance.now());
+        threeState.renderer.render(threeState.scene, threeState.camera);
+        const dataUrl = threeState.renderer.domElement.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `airvib_3d_waterfall_${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+
+      const svgEl = document.getElementById('spectrum-svg');
+      if (!svgEl) return;
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      clone.setAttribute('shape-rendering', 'geometricPrecision');
+      const vb = (svgEl.getAttribute('viewBox') || '0 0 1200 600').split(/\s+/).map(Number);
+      const origW = Math.max(100, vb[2] || 1200);
+      const origH = Math.max(100, vb[3] || 600);
+      const targetW = Math.max(2400, origW * 2);
+      const targetH = Math.round(targetW * (origH / origW));
+
+      clone.setAttribute('width', targetW);
+      clone.setAttribute('height', targetH);
+
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', '#fcfaf4');
+      clone.insertBefore(bgRect, clone.firstChild);
+
+      const serialized = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fcfaf4';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        URL.revokeObjectURL(url);
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `airvib_spectrum_2d_hiRes_${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    }
+
+    /**
+     * 15. 單頁 A4 列印快照（3D 模式下按列印仍輸出純 2D 向量 SVG 圖表）
+     */
+    function preparePrintSnapshot() {
+      state.isPrinting = true;
+      stop3DLoop();
+      applyPanoramaState();
+
+      const now = new Date();
+      document.getElementById('print-timestamp').textContent = now.toLocaleString('zh-TW', { hour12: false });
+      document.getElementById('print-base-rpm').textContent =
+        (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) ? Math.round(state.baseEngineRpm) : '---';
+
+      const [rMin, rMax] = getActiveVisibleRpmRange();
+      const freqRangeEl = document.getElementById('print-freq-range');
+      if (freqRangeEl) {
+        freqRangeEl.textContent = `${Math.round(rMin).toLocaleString()} – ${Math.round(rMax).toLocaleString()} RPM`;
+      }
+
+      const visibleDatasets = state.datasets.filter(d => d.visible);
+      const harmSummary = document.getElementById('print-harmonic-summary');
+      if (harmSummary) {
+        if (state.selectedPeak && visibleDatasets.length > 0) {
+          const orders = getDynamicHarmonicOrders(state.selectedPeak.rpm, getMaxDomainRpm());
+          harmSummary.textContent = `鎖定倍頻分析：基頻 ${Math.round(state.selectedPeak.rpm).toLocaleString()} RPM (${state.selectedPeak.ips.toFixed(4)} IPS) · 顯示範圍 ${orders[0]}X ~ ${orders[orders.length - 1]}X`;
+          harmSummary.style.display = 'block';
+        } else {
+          harmSummary.textContent = '';
+          harmSummary.style.display = 'none';
+        }
+      }
+
+      const legendEl = document.getElementById('print-channel-legend');
+      if (legendEl) {
+        if (visibleDatasets.length === 0) {
+          legendEl.innerHTML = state.datasets.length === 0
+            ? '<div class="col-span-2 text-slate-400">尚未載入任何頻譜通道</div>'
+            : '<div class="col-span-2 text-slate-400">目前圖表已清除（無顯示中通道）</div>';
+        } else {
+          legendEl.innerHTML = visibleDatasets.map(ds => {
+            const loc = getChannelLocationName(ds.channel);
+            let peakPt = { rpm: 0, ips: 0 };
+            for (let i = 0; i < ds.points.length; i++) {
+              const p = ds.points[i];
+              if (p.rpm >= Math.max(state.highpassRpm, rMin) && p.rpm <= rMax && p.ips > peakPt.ips) {
+                peakPt = p;
+              }
+            }
+            const isBase = state.baselineDatasetId === ds.id;
+            return `
+              <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-0.5">
+                <div class="flex items-center gap-1.5 min-w-0 truncate">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${escapeHTML(ds.color)}"></span>
+                  <span class="font-bold font-mono-num">CH${ds.channel}</span>
+                  ${isBase ? '<span class="text-[8px] px-1 rounded bg-amber-100 text-amber-800 border border-amber-300">基準</span>' : ''}
+                  <span class="truncate">${escapeHTML(ds.fileName)}${loc ? ` · ${escapeHTML(loc)}` : ''}</span>
+                </div>
+                <span class="font-mono-num shrink-0 text-slate-600">Peak ${peakPt.ips.toFixed(4)} IPS @ ${Math.round(peakPt.rpm).toLocaleString()}</span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      const wrapper2D = document.getElementById('chart-wrapper');
+      const wrapper3D = document.getElementById('chart-3d-wrapper');
+      if (wrapper3D) wrapper3D.classList.add('hidden');
+      if (wrapper2D) wrapper2D.classList.remove('hidden');
+
+      const printW = 980;
+      const printH = 260;
+      initChart2D(printW, printH);
+    }
+
+    function restoreAfterPrint() {
+      state.isPrinting = false;
+      chartOverrideSize = null;
+      const harmSummary = document.getElementById('print-harmonic-summary');
+      if (harmSummary) harmSummary.style.display = '';
+      applyPanoramaState();
+      setViewMode(state.viewMode);
+    }
+
+    /**
+     * 16A. 清除頻譜顯示（僅將 ds.visible 設為 false，保留左側已載入的 .TXT 檔案清單）
+     */
+    function clearSpectrumDisplay() {
+      state.datasets.forEach(ds => {
+        ds.visible = false;
+      });
+      state.selectedPeak = null;
+      current2DTopPeaks = [];
+      state.currentZoomTransform = d3.zoomIdentity;
+      state.visibleRpmDomain = null;
+      state.activeZoomPreset = 'full';
+
       document.getElementById('hud-rpm').textContent = '---';
       const hudOrderBadge = document.getElementById('hud-order-badge');
-      if (hudOrderBadge) hudOrderBadge.classList.add('hidden');
-      document.getElementById('hud-matched-shaft').classList.add('hidden');
-      document.getElementById('hud-channels').innerHTML =
-        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>';
+      if (hudOrderBadge) {
+        hudOrderBadge.classList.add('hidden');
+        hudOrderBadge.textContent = '';
+      }
+      const hudMatched = document.getElementById('hud-matched-shaft');
+      if (hudMatched) {
+        hudMatched.classList.add('hidden');
+        hudMatched.textContent = '';
+      }
+      document.getElementById('hud-channels').innerHTML = state.datasets.length > 0
+        ? '<span class="text-slate-300 font-sans">已清除圖表頻譜 · 左側 .TXT 檔案仍保留，勾選通道或點「全選」即可重新顯示</span>'
+        : '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>';
       document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
 
       if (gMain && zoomBehavior) {
         isSyncingZoom = true;
@@ -2350,13 +4471,13 @@
       }
 
       renderChannelLayers();
-      updateChart();
+      syncActiveViews();
       updateTopPeaksTable();
       renderHarmonicDiagnostics();
     }
 
     /**
-     * 12B. 全部清空重置（含工單資訊、CH1~CH8位置、轉速、濾波器與頻譜數據）
+     * 16B. 全部清空重置（徹底清空左側 .TXT 檔案清單、工單資訊、CH1~CH8位置、轉速、濾波器與頻譜數據）
      */
     function resetAllData() {
       document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
@@ -2367,9 +4488,19 @@
       state.lastEditedShaftId = null;
       state.lastEditedRawValue = '';
       state.activeShaftIds = new Set(['A', 'G', 'I']);
+      state.datasets = [];
+      state.baselineDatasetId = null;
       state.highpassRpm = 0;
       state.yMaxMode = 'auto';
       state.xAxisMode = 'rpm';
+      state.selectedPeak = null;
+      current2DTopPeaks = [];
+      state.currentZoomTransform = d3.zoomIdentity;
+      state.visibleRpmDomain = null;
+      state.activeZoomPreset = 'full';
+
+      const fileInput = document.getElementById('file-input');
+      if (fileInput) fileInput.value = '';
 
       const hpSelect = document.getElementById('highpass-select');
       if (hpSelect) hpSelect.value = '0';
@@ -2380,12 +4511,37 @@
       const xaxisSelect = document.getElementById('xaxis-mode-select');
       if (xaxisSelect) xaxisSelect.value = 'rpm';
 
+      document.getElementById('hud-rpm').textContent = '---';
+      const hudOrderBadge = document.getElementById('hud-order-badge');
+      if (hudOrderBadge) {
+        hudOrderBadge.classList.add('hidden');
+        hudOrderBadge.textContent = '';
+      }
+      const hudMatched = document.getElementById('hud-matched-shaft');
+      if (hudMatched) {
+        hudMatched.classList.add('hidden');
+        hudMatched.textContent = '';
+      }
+      document.getElementById('hud-channels').innerHTML =
+        '<span class="text-slate-400 font-sans">請匯入 AIRVIB .TXT 檔案 · 滾輪縮放 · 點擊任一節點或軸系標線顯示倍頻</span>';
+      document.getElementById('floating-tooltip').classList.add('hidden');
+      hide3DCursor();
+
+      if (gMain && zoomBehavior) {
+        isSyncingZoom = true;
+        gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
+        isSyncingZoom = false;
+      }
+
       renderDrivetrainUI();
-      resetSpectrumData();
+      renderChannelLayers();
+      syncActiveViews();
+      updateTopPeaksTable();
+      renderHarmonicDiagnostics();
     }
 
     /**
-     * 13. 多檔案匯入處理器（支援 ArrayBuffer 編碼自動偵測、CH1～CH8 由小到大排序與獨立配色）
+     * 17. 多檔案匯入處理器（保留當前 2D/3D 視圖、依 CH1～CH8 排序並配置獨立配色）
      */
     function handleFiles(fileList) {
       if (!fileList || fileList.length === 0) return;
@@ -2420,7 +4576,6 @@
         if (fileInput) fileInput.value = '';
 
         if (addedCount > 0) {
-          // 依 CH1 ~ CH8 由小到大排序並依序配置獨立高對比色票
           sortDatasetsByChannel();
           const usedColors = new Set();
           state.datasets.forEach(ds => {
@@ -2429,13 +4584,16 @@
 
           state.currentZoomTransform = d3.zoomIdentity;
           state.visibleRpmDomain = null;
+          state.activeZoomPreset = 'full';
           if (gMain && zoomBehavior) {
             isSyncingZoom = true;
             gMain.select('.interaction-overlay').call(zoomBehavior.transform, d3.zoomIdentity);
             isSyncingZoom = false;
           }
+
+          // 保留當前 2D/3D 視圖，同步更新兩側面板與數據表
           renderChannelLayers();
-          updateChart();
+          syncActiveViews();
           updateTopPeaksTable();
           renderHarmonicDiagnostics();
         }
@@ -2443,7 +4601,7 @@
     }
 
     /**
-     * 14. 頁面初始化與事件監聽綁定
+     * 18. 頁面初始化與事件監聽綁定
      */
     window.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) {
@@ -2457,15 +4615,65 @@
 
       renderDrivetrainUI();
       renderChannelLayers();
-      initChart();
+      initChart2D();
+      updateZoomPresetUI();
 
+      // CH1 ~ CH8 位置輸入即時連動左側圖層、Top 10 表格與 3D 完整中文標籤
       document.querySelectorAll('.ch-loc-input').forEach(inp => {
         inp.addEventListener('input', () => {
           renderChannelLayers();
           updateTopPeaksTable();
+          if (state.viewMode === '3d') rebuild3DScene();
         });
       });
 
+      // 2D / 3D 模式切換按鈕
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
+      });
+
+      // 3D 三組預設視角切換
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyCameraPreset(btn.dataset.camPreset));
+      });
+
+      // 2D / 3D 共用全景檢視切換
+      document.getElementById('btn-toggle-panorama').addEventListener('click', () => {
+        state.panoramaView = !state.panoramaView;
+        applyPanoramaState();
+        if (state.panoramaView) {
+          window.scrollTo(0, 0);
+        }
+        requestAnimationFrame(() => {
+          if (state.viewMode === '3d') resize3D();
+          else initChart2D();
+        });
+      });
+
+      // 按 Esc 退出全景檢視
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.panoramaView && !state.isPrinting) {
+          state.panoramaView = false;
+          applyPanoramaState();
+          requestAnimationFrame(() => {
+            if (state.viewMode === '3d') resize3D();
+            else initChart2D();
+          });
+        }
+      });
+
+      // 全選顯示已載入通道
+      document.getElementById('btn-show-all-channels').addEventListener('click', () => {
+        state.datasets.forEach(ds => {
+          ds.visible = true;
+        });
+        renderChannelLayers();
+        syncActiveViews();
+        updateTopPeaksTable();
+        renderHarmonicDiagnostics();
+      });
+
+      // 檔案匯入與拖曳區
       document.getElementById('file-input').addEventListener('change', (e) => {
         handleFiles(e.target.files);
       });
@@ -2485,40 +4693,57 @@
         handleFiles(e.dataTransfer.files);
       });
 
-      document.getElementById('btn-reset-spectrum').addEventListener('click', resetSpectrumData);
+      // 清除頻譜（保留 .TXT 清單）與全部重置（徹底清空）
+      document.getElementById('btn-reset-spectrum').addEventListener('click', clearSpectrumDisplay);
       document.getElementById('btn-reset-all').addEventListener('click', resetAllData);
 
+      // 清除軸向標籤（2D / 3D 同步）
       document.getElementById('btn-toggle-all-markers').addEventListener('click', () => {
         state.activeShaftIds.clear();
         renderDrivetrainUI();
-        updateChart();
+        syncActiveViews();
       });
 
+      // 9 組頻段預設按鈕（雙向同步 2D d3.zoom 與 3D 瀑布圖）
       document.querySelectorAll('.zoom-preset-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          if (!xScaleOrig || !zoomBehavior) return;
-          document.querySelectorAll('.zoom-preset-btn').forEach(b => {
-            b.classList.remove('bg-cyan-50', 'text-cyan-700', 'font-semibold');
-            b.classList.add('text-slate-700');
-          });
-          btn.classList.add('bg-cyan-50', 'text-cyan-700', 'font-semibold');
+          if (btn.disabled) return;
+          const presetKey = btn.dataset.zoomPreset;
+          const preset = FREQUENCY_PRESETS.find(p => p.key === presetKey);
+          if (!preset) return;
 
-          const preset = btn.dataset.zoomPreset;
-          const domainMax = xScaleOrig.domain()[1];
-          let targetMax = domainMax;
-          if (preset === 'low') targetMax = Math.min(2000, domainMax);
-          if (preset === 'mid') targetMax = Math.min(12000, domainMax);
-          if (preset === 'high') targetMax = Math.min(30000, domainMax);
-
-          const scaleK = domainMax / targetMax;
-          const newTransform = d3.zoomIdentity.scale(scaleK);
-          gMain.select('.interaction-overlay')
-            .transition()
-            .duration(300)
-            .call(zoomBehavior.transform, newTransform);
+          const domainMax = getMaxDomainRpm();
+          const targetMin = preset.min;
+          const targetMax = preset.max === null ? domainMax : Math.min(preset.max, domainMax);
+          applyRpmWindow(targetMin, targetMax, preset.key, true);
         });
       });
 
+      // 自訂 Min–Max RPM 輸入與套用
+      const handleCustomRangeApply = () => {
+        const domainMax = getMaxDomainRpm();
+        const minVal = parseFloat(document.getElementById('custom-rpm-min').value);
+        const maxVal = parseFloat(document.getElementById('custom-rpm-max').value);
+        const safeMin = Number.isFinite(minVal) ? Math.max(0, minVal) : 0;
+        const safeMax = Number.isFinite(maxVal) ? Math.min(domainMax, maxVal) : domainMax;
+        if (safeMax <= safeMin) {
+          applyRpmWindow(0, domainMax, 'full', true);
+          return;
+        }
+        applyRpmWindow(safeMin, safeMax, null, true);
+      };
+
+      document.getElementById('btn-apply-custom-rpm').addEventListener('click', handleCustomRangeApply);
+      ['custom-rpm-min', 'custom-rpm-max'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleCustomRangeApply();
+          }
+        });
+      });
+
+      // X 軸單位切換（2D / 3D 同步切換 Frequency / Main Rotor 階次 / Engine 階次）
       document.getElementById('xaxis-mode-select').addEventListener('change', (e) => {
         const mode = e.target.value;
         if ((mode === 'main-rotor' || mode === 'engine') && !getEngine1ERpm()) {
@@ -2528,54 +4753,62 @@
           return;
         }
         state.xAxisMode = mode;
-        updateChart();
+        syncActiveViews();
       });
 
+      // 高通濾波與 Y 軸鎖定（2D / 3D 同步）
       document.getElementById('highpass-select').addEventListener('change', (e) => {
-        state.highpassRpm = parseInt(e.target.value, 10);
-        updateChart();
+        state.highpassRpm = parseInt(e.target.value, 10) || 0;
+        syncActiveViews();
         updateTopPeaksTable();
         renderHarmonicDiagnostics();
       });
 
       document.getElementById('ymax-select').addEventListener('change', (e) => {
         state.yMaxMode = e.target.value;
-        updateChart();
+        syncActiveViews();
       });
 
       document.getElementById('btn-clear-harmonics').addEventListener('click', () => {
         state.selectedPeak = null;
-        updateChart();
+        syncActiveViews();
         renderHarmonicDiagnostics();
       });
 
+      // SVG 無損與 PNG 高解析度匯出
+      document.getElementById('btn-export-svg').addEventListener('click', export2DSvg);
+      document.getElementById('btn-export-png').addEventListener('click', exportCurrentPng);
+
+      // 列印 A4 單頁 2D 向量報告（3D 模式下亦可輸出純 2D 向量）
       document.getElementById('btn-print').addEventListener('click', () => {
-        const now = new Date();
-        document.getElementById('print-timestamp').textContent = now.toLocaleString('zh-TW', { hour12: false });
-        document.getElementById('print-base-rpm').textContent =
-          (typeof state.baseEngineRpm === 'number' && state.baseEngineRpm > 0) ? Math.round(state.baseEngineRpm) : '---';
-        window.print();
+        preparePrintSnapshot();
+        requestAnimationFrame(() => window.print());
       });
 
-      // 使用 ResizeObserver 搭配 requestAnimationFrame 節流，精準同步視窗與列印前後尺寸
-      const chartWrapper = document.getElementById('chart-wrapper');
-      if (chartWrapper && typeof ResizeObserver !== 'undefined') {
+      window.addEventListener('beforeprint', preparePrintSnapshot);
+      window.addEventListener('afterprint', restoreAfterPrint);
+
+      // ResizeObserver 精準同步視窗與 2D / 3D 畫布
+      const stageEl = document.getElementById('viewport-stage');
+      if (stageEl && typeof ResizeObserver !== 'undefined') {
         let resizeRaf = null;
         const ro = new ResizeObserver(() => {
+          if (state.isPrinting) return;
           if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
           resizeRaf = requestAnimationFrame(() => {
             resizeRaf = null;
-            initChart();
+            if (state.viewMode === '2d') initChart2D();
+            else resize3D();
           });
         });
-        ro.observe(chartWrapper);
+        ro.observe(stageEl);
       } else {
-        window.addEventListener('resize', () => initChart());
+        window.addEventListener('resize', () => {
+          if (state.isPrinting) return;
+          if (state.viewMode === '2d') initChart2D();
+          else resize3D();
+        });
       }
-
-      window.addEventListener('afterprint', () => {
-        requestAnimationFrame(() => initChart());
-      });
     });
   </script>
 </body>
