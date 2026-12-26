@@ -1,0 +1,28 @@
+# 系統與暫存
+desktop.ini
+Thumbs.db
+.DS_Store
+*.tmp
+~$*
+tmp/
+temp/
+.cache/
+
+# 敏感設定
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.p8
+credentials.*
+secrets.*
+*service-account*.json
+
+# 本機工具與建置產物
+.claude/
+.codex/
+node_modules/
+dist/
+build/
+*.log
