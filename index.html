@@ -30,6 +30,23 @@
       background-color: #fcfaf4;
     }
 
+    /* WebGL drawing-buffer pixels and CSS layout pixels must stay independent. */
+    #main-right-col, #spectrum-main-card, #viewport-stage,
+    #chart-3d-wrapper, #chart-3d-canvas-host {
+      min-width: 0;
+    }
+    #chart-3d-canvas-host {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #chart-3d-canvas-host > canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
     /* 移除數字輸入框預設微調箭頭 */
     .no-spinner::-webkit-outer-spin-button,
     .no-spinner::-webkit-inner-spin-button {
@@ -232,6 +249,10 @@
 
   <!-- 主工作區容器 -->
   <main id="app-main" class="print-container max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-3 flex-1 space-y-3">
+    <section id="import-summary" class="no-print rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-700" aria-live="polite" hidden>
+      <h2 class="font-bold">本次匯入結果</h2>
+      <ul id="import-summary-list" class="mt-1 space-y-1"></ul>
+    </section>
 
     <!-- 列印專用報告抬頭（平時隱藏） -->
     <div class="print-only hidden border-b-2 border-slate-900 pb-1.5 mb-1.5">
@@ -965,6 +986,7 @@
 
       let currentDateTime = '';
       let currentMaxRpm = 6000;
+      let frequencyRangeSpecified = false;
       let currentDeclaredBins = null;
 
       const parsedChannels = [];
@@ -986,8 +1008,10 @@
             const parsedMax = parseInt(match[1], 10);
             if (!isNaN(parsedMax) && parsedMax > 0) {
               currentMaxRpm = parsedMax;
+              frequencyRangeSpecified = true;
               if (currentBlock && currentBlock.values.length === 0) {
                 currentBlock.maxRpm = currentMaxRpm;
+                currentBlock.frequencyRangeSpecified = true;
               }
             }
           }
@@ -1024,6 +1048,8 @@
             dateTime: currentDateTime,
             maxRpm: currentMaxRpm,
             declaredBins: currentDeclaredBins,
+            frequencyRangeSpecified,
+            negativeCount: 0,
             values: []
           };
           continue;
@@ -1040,10 +1066,13 @@
                 dateTime: currentDateTime,
                 maxRpm: currentMaxRpm,
                 declaredBins: currentDeclaredBins,
+                frequencyRangeSpecified,
+                negativeCount: 0,
                 values: []
               };
             }
             // 振動速度振幅 IPS 物理上必為非負值，將異常負值歸零防呆
+            if (num < 0) currentBlock.negativeCount++;
             currentBlock.values.push(Math.max(0, num));
           }
         }
@@ -1067,10 +1096,17 @@
             ips: ch.values[idx]
           });
         }
+        const importWarnings = [];
+        if (!ch.frequencyRangeSpecified) importWarnings.push('未辨識到頻率範圍，暫用 6000 RPM，請確認單位與範圍');
+        if (ch.declaredBins && ch.values.length !== ch.declaredBins) {
+          importWarnings.push(`宣告 ${ch.declaredBins} bins，讀到 ${ch.values.length} 筆，繪圖使用 ${len} 筆`);
+        }
+        if (ch.negativeCount) importWarnings.push(`${ch.negativeCount} 筆負值已歸零，請確認資料`);
         const cleanName = fileName.replace(/\.txt$/i, '');
         return {
           id: `${cleanName}_M${ch.measure}_CH${ch.channel}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName,
+          importWarnings,
           cleanName,
           measure: ch.measure,
           label: `${cleanName} · CH${ch.channel} (0-${ch.maxRpm / 1000}k)`,
@@ -2856,6 +2892,7 @@
       channelInfos: [], // [{ ds, zPos }]
       rafId: null,
       activePreset: 'iso',
+      autoFit: true,
       cameraTween: null,
       lastXMin: 0,
       lastXMax: 6000,
@@ -3104,26 +3141,34 @@
 
     function getCameraPresetPose(preset) {
       const halfD = threeState.lastWorldD / 2;
-      if (preset === 'front') {
-        return {
-          pos: new THREE.Vector3(0, WORLD_H * 0.48, Math.max(190, halfD + 150)),
-          target: new THREE.Vector3(0, WORLD_H * 0.42, 0)
-        };
+      const target = new THREE.Vector3(0, WORLD_H * 0.38, 0);
+      const direction = preset === 'front' ? new THREE.Vector3(0, 0.08, 1)
+        : preset === 'top' ? new THREE.Vector3(0, 1, 0.15)
+        : new THREE.Vector3(0.65, 0.48, 1);
+      direction.normalize();
+      // Fit a conservative scene box, including axis labels, to both FOV axes.
+      const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+      const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+      const tanV = Math.tan(THREE.MathUtils.degToRad(threeState.camera.fov / 2));
+      const tanH = tanV * threeState.camera.aspect;
+      let distance = 0;
+      for (const x of [-WORLD_W / 2 - 18, WORLD_W / 2 + 18]) {
+        for (const y of [-9, WORLD_H + 12]) {
+          for (const z of [-halfD - 10, halfD + 22]) {
+            const offset = new THREE.Vector3(x, y, z).sub(target);
+            distance = Math.max(distance, offset.dot(direction) + Math.max(
+              Math.abs(offset.dot(right)) / (tanH * 0.88),
+              Math.abs(offset.dot(up)) / (tanV * 0.88)
+            ));
+          }
+        }
       }
-      if (preset === 'top') {
-        return {
-          pos: new THREE.Vector3(0, 196, Math.max(24, halfD * 0.45)),
-          target: new THREE.Vector3(0, 0, 0)
-        };
-      }
-      return {
-        pos: new THREE.Vector3(96, 68, Math.max(150, halfD + 108)),
-        target: new THREE.Vector3(0, WORLD_H * 0.28, 0)
-      };
+      return { pos: target.clone().addScaledVector(direction, distance), target };
     }
 
     function applyCameraPreset(preset, immediate = false) {
       threeState.activePreset = preset;
+      threeState.autoFit = true;
       document.querySelectorAll('.cam-preset-btn').forEach(btn => {
         const active = btn.dataset.camPreset === preset;
         btn.classList.toggle('bg-cyan-600', active);
@@ -3175,8 +3220,9 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setClearColor(0xfcfaf4, 1);
 
-        const w = Math.max(200, host.clientWidth || 800);
-        const h = Math.max(200, host.clientHeight || 480);
+        const w = host.clientWidth;
+        const h = host.clientHeight;
+        if (w <= 0 || h <= 0) return false;
         renderer.setSize(w, h, false);
         host.innerHTML = '';
         host.appendChild(renderer.domElement);
@@ -3184,7 +3230,7 @@
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0xfcfaf4);
 
-        const camera = new THREE.PerspectiveCamera(38, w / h, 1, 1200);
+        const camera = new THREE.PerspectiveCamera(38, w / h, 1, 5000);
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
@@ -3192,8 +3238,9 @@
         controls.maxPolarAngle = Math.PI * 0.495;
         controls.minPolarAngle = 0.04;
         controls.minDistance = 42;
-        controls.maxDistance = 460;
+        controls.maxDistance = 4000;
         controls.addEventListener('start', () => {
+          threeState.autoFit = false;
           threeState.cameraTween = null;
         });
 
@@ -3819,6 +3866,7 @@
         });
       }
 
+      if (threeState.autoFit) applyCameraPreset(threeState.activePreset, true);
       update3DPeakPulseAndScales(performance.now());
       if (threeState.renderer && threeState.scene && threeState.camera) {
         threeState.renderer.render(threeState.scene, threeState.camera);
@@ -4049,8 +4097,10 @@
       const w = host.clientWidth;
       const h = host.clientHeight;
       if (w < 60 || h < 60) return;
+      const aspectChanged = Math.abs(threeState.camera.aspect - w / h) > 0.0001;
       threeState.camera.aspect = w / h;
       threeState.camera.updateProjectionMatrix();
+      if (aspectChanged && threeState.autoFit) applyCameraPreset(threeState.activePreset, true);
       threeState.renderer.setSize(w, h, false);
       update3DPeakPulseAndScales(performance.now());
       update3DCursorDotScales();
@@ -4058,7 +4108,7 @@
     }
 
     function start3DLoop() {
-      if (threeState.rafId !== null || !threeState.initialized) return;
+      if (document.hidden || threeState.rafId !== null || !threeState.initialized) return;
       const tick = (now) => {
         if (state.viewMode !== '3d' || state.isPrinting) {
           threeState.rafId = null;
@@ -4082,6 +4132,11 @@
       };
       threeState.rafId = requestAnimationFrame(tick);
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stop3DLoop();
+      else if (state.viewMode === '3d' && !state.isPrinting) start3DLoop();
+    });
 
     function stop3DLoop() {
       if (threeState.rafId !== null) {
@@ -4480,6 +4535,8 @@
      * 16B. 全部清空重置（徹底清空左側 .TXT 檔案清單、工單資訊、CH1~CH8位置、轉速、濾波器與頻譜數據）
      */
     function resetAllData() {
+      document.getElementById('import-summary').hidden = true;
+      document.getElementById('import-summary-list').replaceChildren();
       document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
         inp.value = '';
       });
@@ -4543,38 +4600,44 @@
     /**
      * 17. 多檔案匯入處理器（保留當前 2D/3D 視圖、依 CH1～CH8 排序並配置獨立配色）
      */
+    function showImportSummary(results) {
+      const section = document.getElementById('import-summary');
+      const list = document.getElementById('import-summary-list');
+      list.replaceChildren();
+      results.forEach(({ name, channels, error }) => {
+        const item = document.createElement('li');
+        const warnings = channels.flatMap(ch => ch.importWarnings.map(w => `CH${ch.channel} · ${w}`));
+        const details = error || (channels.length
+          ? `已載入 ${channels.length} 個通道${warnings.length ? '；' + warnings.join('；') : ''}`
+          : '未辨識到頻譜資料');
+        item.textContent = `${name} · ${details}`;
+        list.appendChild(item);
+      });
+      section.hidden = false;
+    }
+
     function handleFiles(fileList) {
       if (!fileList || fileList.length === 0) return;
       const files = Array.from(fileList);
-
-      Promise.all(
-        files.map(file => new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            try {
-              const decodedText = decodeAirvibBuffer(e.target.result);
-              const parsed = parseAirvibTxt(decodedText, file.name);
-              resolve(parsed);
-            } catch (err) {
-              console.error('解析檔案失敗:', file.name, err);
-              resolve([]);
-            }
-          };
-          reader.onerror = () => resolve([]);
-          reader.readAsArrayBuffer(file);
-        }))
-      ).then(results => {
+      Promise.all(files.map(async file => {
+        try {
+          const decoded = decodeAirvibBuffer(await file.arrayBuffer());
+          return { name: file.name, channels: parseAirvibTxt(decoded, file.name) };
+        } catch (err) {
+          console.error('解析檔案失敗:', file.name, err);
+          return { name: file.name, channels: [], error: '讀取或解析失敗' };
+        }
+      })).then(results => {
         let addedCount = 0;
-        results.forEach((channels) => {
-          channels.forEach((ch) => {
+        results.forEach(({ channels }) => {
+          channels.forEach(ch => {
             state.datasets.push(ch);
             addedCount++;
           });
         });
-
+        showImportSummary(results);
         const fileInput = document.getElementById('file-input');
         if (fileInput) fileInput.value = '';
-
         if (addedCount > 0) {
           sortDatasetsByChannel();
           const usedColors = new Set();
