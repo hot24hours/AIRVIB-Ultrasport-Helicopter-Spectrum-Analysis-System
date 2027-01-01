@@ -19,6 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
+    #print-sensor-locations { display: none; }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif;
     }
@@ -136,6 +137,17 @@
       .print-grid-reset > * + * {
         margin-top: 5px !important;
       }
+      #print-sensor-locations:not([hidden]) {
+        display: block !important;
+        margin: 5px 0 !important;
+      }
+      #print-sensor-locations tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #print-sensor-locations td {
+        overflow-wrap: anywhere;
+      }
       #left-sidebar {
         display: block !important;
       }
@@ -250,9 +262,10 @@
   <!-- 主工作區容器 -->
   <main id="app-main" class="print-container max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-3 flex-1 space-y-3">
     <section id="import-summary" class="no-print rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-700" aria-live="polite" hidden>
-      <h2 class="font-bold">本次匯入結果</h2>
-      <ul id="import-summary-list" class="mt-1 space-y-1"></ul>
+      <p id="import-summary-message"></p>
+      <p id="import-summary-warning" class="mt-1 text-amber-800" hidden></p>
     </section>
+    <p id="print-quality-note" class="print-only hidden text-[9px]"></p>
 
     <!-- 列印專用報告抬頭（平時隱藏） -->
     <div class="print-only hidden border-b-2 border-slate-900 pb-1.5 mb-1.5">
@@ -289,50 +302,7 @@
         </div>
       </div>
 
-      <!-- CH1 ~ CH8 加速計安裝位置設定 -->
-      <div class="pt-1.5 border-t border-slate-100">
-        <div class="flex items-center justify-between mb-1">
-          <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-            <i data-lucide="cpu" class="no-print w-3.5 h-3.5 text-cyan-600"></i>
-            加速計安裝位置配置 (CH 1 ~ CH 8)
-          </span>
-          <span class="no-print text-[11px] text-slate-400">可依實測通道配置編輯各加速計感測方位</span>
-        </div>
-        <div class="print-ch-grid grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 1 位置</label>
-            <input id="meta-ch1" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 2 位置</label>
-            <input id="meta-ch2" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 3 位置</label>
-            <input id="meta-ch3" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 4 位置</label>
-            <input id="meta-ch4" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 5 位置</label>
-            <input id="meta-ch5" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 6 位置</label>
-            <input id="meta-ch6" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 7 位置</label>
-            <input id="meta-ch7" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 font-medium mb-0.5">CH 8 位置</label>
-            <input id="meta-ch8" type="text" value="" placeholder="選填位置" class="ch-loc-input w-full px-2 py-1 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:border-cyan-500" />
-          </div>
-        </div>
-      </div>
+      <p class="no-print text-xs text-slate-500">感測器位置請在每筆匯入紀錄中填寫。不同批次的 CH 編號可對應不同位置。</p>
     </section>
 
     <!-- 核心左右雙欄分析佈局（2D / 3D 皆可一鍵切換全景檢視） -->
@@ -391,12 +361,21 @@
 
           <!-- 已載入通道清單 -->
           <div id="channel-layers-list" class="px-3 pb-3 space-y-1.5 max-h-[340px] overflow-y-auto"></div>
+          <details id="raw-inspector" class="px-3 pb-3 text-xs text-slate-700" hidden>
+            <summary class="cursor-pointer font-semibold">原始紀錄檢視</summary>
+            <select id="raw-record" aria-label="選擇原始紀錄" class="mt-2 w-full rounded border border-slate-300 p-1.5"></select>
+            <p class="my-2 text-slate-500">所選紀錄的 IPS 前 10 大數值，由大至小排列。RPM 為推算值。</p>
+            <table class="w-full text-left font-mono-num">
+              <thead><tr><th>Bin</th><th>RPM（推算）</th><th>IPS</th></tr></thead>
+              <tbody id="raw-samples"></tbody>
+            </table>
+            <p id="raw-status" class="mt-1 text-slate-500" aria-live="polite"></p>
+          </details>
         </section>
       </aside>
 
       <!-- 右側主視覺診斷區（預設 8 欄；全景檢視模式切換為 12 欄） -->
       <div id="main-right-col" class="lg:col-span-8 space-y-3">
-
         <!-- 主頻譜圖卡片 -->
         <section id="spectrum-main-card" class="print-card-flush bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <!-- 圖表主工具列：2D/3D 切換、3D 視角、全景檢視、座標與濾波、無損匯出 -->
@@ -484,6 +463,7 @@
                 <button type="button" data-zoom-preset="0-12k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–12k</button>
                 <button type="button" data-zoom-preset="0-30k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–30k</button>
                 <button type="button" data-zoom-preset="0-60k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–60k</button>
+                <button type="button" data-zoom-preset="0-600k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">0–600k</button>
                 <button type="button" data-zoom-preset="1k-6k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition">1k–6k</button>
                 <button type="button" data-zoom-preset="6k-24k" class="zoom-preset-btn px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-100 transition">6k–24k</button>
               </div>
@@ -565,6 +545,14 @@
           </div>
         </section>
 
+        <section id="print-sensor-locations" hidden>
+          <h2 class="text-[10px] font-bold">加速計安裝位置</h2>
+          <table class="w-full text-left border-collapse">
+            <thead><tr><th>通道</th><th>量測紀錄</th><th>安裝位置</th><th>圖表狀態</th></tr></thead>
+            <tbody id="print-sensor-location-rows"></tbody>
+          </table>
+        </section>
+
         <!-- 峰值倍頻分析（0.5X ~ 圖表全頻段滿版）與傳動部件對照表 -->
         <section id="harmonic-analysis-card" class="no-print print-card bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -592,7 +580,7 @@
           <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="table-2" class="no-print w-4 h-4 text-cyan-600"></i>
-              <h2 class="text-xs sm:text-sm font-bold text-slate-800">高振動峰值與傳動部件對照表 (Top 10)</h2>
+              <h2 class="text-xs sm:text-sm font-bold text-slate-800">頻譜峰值清單與參考對照</h2>
             </div>
             <div class="flex flex-wrap items-center gap-2.5 text-[11px]">
               <span class="inline-flex items-center gap-1 text-emerald-700 font-medium"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Excellent &lt; 0.05 IPS</span>
@@ -600,8 +588,27 @@
               <span class="inline-flex items-center gap-1 text-amber-700 font-medium"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Alert 0.10~0.25</span>
               <span class="inline-flex items-center gap-1 text-rose-700 font-medium"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Alarm &gt; 0.25</span>
             </div>
+            <p class="w-full text-[11px] text-slate-600">上述固定色彩門檻為尚未驗證適用性的參考設定，不能作為航空器維修或放行依據。</p>
           </div>
 
+          <div class="no-print px-3 py-2 border-b border-slate-200 space-y-2 text-xs text-slate-700">
+            <div class="flex flex-wrap items-end gap-2">
+              <label class="flex-1 min-w-[130px]">峰值來源
+                <select id="peak-record" class="block mt-1 w-full rounded border border-slate-300 p-1.5"></select>
+              </label>
+              <label>排序方式
+                <select id="peak-sort" class="block mt-1 rounded border border-slate-300 p-1.5">
+                  <option value="amplitude">振幅由大到小</option>
+                  <option value="frequency">頻率由低到高</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <button id="peak-prev" type="button" class="rounded border border-slate-300 px-2 py-1">上一頁</button>
+              <span id="peak-page-status" aria-live="polite"></span>
+              <button id="peak-next" type="button" class="rounded border border-slate-300 px-2 py-1">下一頁</button>
+            </div>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
@@ -752,6 +759,7 @@
       { key: '0-12k', label: '0–12k', min: 0, max: 12000 },
       { key: '0-30k', label: '0–30k', min: 0, max: 30000 },
       { key: '0-60k', label: '0–60k', min: 0, max: 60000 },
+      { key: '0-600k', label: '0–600k', min: 0, max: 600000 },
       { key: '1k-6k', label: '1k–6k', min: 1000, max: 6000 },
       { key: '6k-24k', label: '6k–24k', min: 6000, max: 24000 }
     ];
@@ -766,6 +774,10 @@
       activeShaftIds: new Set(['A', 'G', 'I']),
       datasets: [],
       baselineDatasetId: null,
+      rawRecordId: null,
+      peakRecordId: 'all',
+      peakSort: 'amplitude',
+      peakPage: 0,
       highpassRpm: 0,
       yMaxMode: 'auto',
       xAxisMode: 'rpm', // 'rpm' | 'main-rotor' | 'engine'
@@ -775,6 +787,105 @@
       activeZoomPreset: 'full',
       isPrinting: false
     };
+
+    /* spectrum-display:start */
+    function sensorLocationReportRows(records) {
+      return records.filter(ds => typeof ds.sensorLocation === 'string' && ds.sensorLocation.trim())
+        .map(ds => ({ channel: ds.channel, measure: ds.measure, fileName: ds.fileName,
+          location: ds.sensorLocation.trim(), visible: Boolean(ds.visible) }));
+    }
+
+    function topIpsSamples(ds, limit = 10) {
+      if (!ds || ds.amplitudeUnit !== 'IPS' || !Array.isArray(ds.rawValues)) return [];
+      return ds.rawValues.map((ips, bin) => ({ bin, ips, rpm: bin * ds.binStep }))
+        .filter(sample => Number.isFinite(sample.ips))
+        .sort((a, b) => (b.ips - a.ips) || (a.bin - b.bin))
+        .slice(0, Math.max(0, limit));
+    }
+
+    function filterSpectrumRecords(records, band, recordId) {
+      return records.filter(ds => ds.plotEligible &&
+        (band === 'all' || String(ds.maxRpm) === String(band)) &&
+        (recordId === 'all' || ds.id === recordId));
+    }
+
+    function buildPeakPage(records, minRpm, maxRpm, highpassRpm, sort, requestedPage, pageSize = 12) {
+      const peaks = [];
+      records.forEach(ds => {
+        const points = ds.points || [];
+        for (let i = 1; i < points.length - 1; i++) {
+          const pt = points[i];
+          if (!Number.isFinite(pt.ips) || pt.ips <= 1e-6 ||
+              pt.rpm < Math.max(minRpm, highpassRpm) || pt.rpm > maxRpm) continue;
+          if (pt.ips > points[i - 1].ips && pt.ips >= points[i + 1].ips) {
+            peaks.push({ dsId: ds.id, channel: ds.channel, channelLabel: ds.label,
+              color: ds.color, bin: pt.bin, rpm: pt.rpm, ips: pt.ips });
+          }
+        }
+      });
+      peaks.sort((a, b) => (sort === 'frequency'
+        ? (a.rpm - b.rpm) || (b.ips - a.ips)
+        : (b.ips - a.ips) || (a.rpm - b.rpm)) ||
+        (a.channel - b.channel) || String(a.dsId).localeCompare(String(b.dsId)));
+      const size = Math.max(1, Math.floor(pageSize) || 12);
+      const pages = Math.max(1, Math.ceil(peaks.length / size));
+      const page = Math.max(0, Math.min(pages - 1, Math.floor(requestedPage) || 0));
+      return { total: peaks.length, pages, page,
+        rows: peaks.slice(page * size, (page + 1) * size).map((p, i) => ({ ...p, rank: page * size + i + 1 })) };
+    }
+    /* spectrum-display:end */
+
+    /* spectrum-quality:start */
+    function parseAirvibUnits(raw) {
+      const match = String(raw || '').trim().toUpperCase().match(/^(IPS|G|MM\/S|IN\/S|M\/S2|M\/S\^2)\s*\/\s*(RPM|HZ)$/);
+      return match
+        ? { amplitudeUnit: match[1], frequencyUnit: match[2], unitRecognized: true }
+        : { amplitudeUnit: 'UNKNOWN', frequencyUnit: 'UNKNOWN', unitRecognized: false };
+    }
+
+    function assessSpectrumQuality({ frequencyRangeSpecified, declaredBins, values, negativeCount }) {
+      const issues = [];
+      if (!frequencyRangeSpecified) {
+        issues.push({ code: 'range-unknown', blocking: true, message: '未辨識到頻率範圍，無法確認頻率座標，請確認單位與範圍' });
+      }
+      if (declaredBins && values.length !== declaredBins) {
+        issues.push({ code: 'bin-mismatch', blocking: true, message: `宣告 ${declaredBins} bins，讀到 ${values.length} 筆，繪圖使用 ${Math.min(values.length, declaredBins)} 筆` });
+      }
+      if (negativeCount) {
+        issues.push({ code: 'negative-values', blocking: true, message: `${negativeCount} 筆負值保留於原始資料，圖表顯示為零，請確認資料` });
+      }
+      return issues;
+    }
+
+    function compareSpectrumAtRpm(current, baseline, targetRpm, { confirmed = false, highpassRpm = 0 } = {}) {
+      const unavailable = reason => ({ ok: false, reason });
+      if (!current || !baseline || current === baseline || (current.id && current.id === baseline.id)) return unavailable('請選擇不同的比較資料與基準資料');
+      if (!confirmed) return unavailable('請確認量測位置、方向、單位與操作條件可比較');
+      if (!current.amplitudeUnit || current.amplitudeUnit === 'UNKNOWN' ||
+          current.amplitudeUnit !== baseline.amplitudeUnit) return unavailable('振幅單位不同或尚未辨識');
+      if (![current, baseline].every(ds => Array.isArray(ds.qualityIssues) && !ds.qualityIssues.some(issue => issue.blocking))) {
+        return unavailable('資料品質警告尚未排除');
+      }
+      if (!Number.isFinite(current.binStep) || current.binStep <= 0 ||
+          !Number.isFinite(baseline.binStep) || baseline.binStep <= 0 ||
+          Math.abs(current.binStep - baseline.binStep) > 1e-8 ||
+          current.maxRpm !== baseline.maxRpm || current.binCount !== baseline.binCount ||
+          !Array.isArray(current.rawValues || current.points) || !Array.isArray(baseline.rawValues || baseline.points) ||
+          (current.rawValues || current.points).length !== (baseline.rawValues || baseline.points).length) return unavailable('頻率範圍或 Bin 網格不同');
+      if (!Number.isFinite(targetRpm) || targetRpm < 0) return unavailable('頻率無效');
+      const index = Math.round(targetRpm / current.binStep);
+      const sample = ds => Array.isArray(ds.rawValues)
+        ? { rpm: index * ds.binStep, ips: ds.rawValues[index] }
+        : ds.points[index];
+      const a = sample(current), b = sample(baseline);
+      if (!a || !b || !Number.isFinite(a.rpm) || !Number.isFinite(b.rpm) ||
+          Math.abs(a.rpm - b.rpm) > 1e-8 || Math.abs(a.rpm - index * current.binStep) > 1e-8 ||
+          !Number.isFinite(a.ips) || !Number.isFinite(b.ips) || a.ips < 0 || b.ips < 0) return unavailable('此頻率沒有可配對的原始 Bin');
+      if (a.rpm < highpassRpm) return unavailable('此頻率低於高通顯示範圍');
+      const delta = a.ips - b.ips;
+      return { ok: true, current: a.ips, baseline: b.ips, delta, percent: b.ips > 0 ? delta / b.ips * 100 : null, binRpm: a.rpm, unit: current.amplitudeUnit };
+    }
+    /* spectrum-quality:end */
 
     /**
      * 1B. 查詢指定頻率在特定資料集上的鄰近原始離散 FFT Bin 最大振幅（完全無內插）
@@ -821,8 +932,9 @@
       if (visibleDatasets.length > 0) {
         return Math.max(...visibleDatasets.map(d => d.maxRpm));
       }
-      if (state.datasets.length > 0) {
-        return Math.max(...state.datasets.map(d => d.maxRpm));
+      const eligible = state.datasets.filter(d => d.plotEligible);
+      if (eligible.length > 0) {
+        return Math.max(...eligible.map(d => d.maxRpm));
       }
       return 6000;
     }
@@ -891,12 +1003,11 @@
     /**
      * 取得指定通道 (CH 1 ~ CH 8) 的加速計安裝位置名稱
      */
-    function getChannelLocationName(chNum) {
-      const inputEl = document.getElementById(`meta-ch${chNum}`);
-      if (inputEl && inputEl.value.trim()) {
-        return inputEl.value.trim();
-      }
-      return '';
+    function getDatasetLocation(datasetOrId) {
+      const ds = typeof datasetOrId === 'string'
+        ? state.datasets.find(item => item.id === datasetOrId)
+        : datasetOrId;
+      return ds?.sensorLocation || '';
     }
 
     /**
@@ -983,11 +1094,27 @@
       if (typeof rawText !== 'string' || !rawText.trim()) return [];
       const cleanedText = rawText.replace(/\uFEFF/g, '').replace(/\u0000/g, '');
       const lines = cleanedText.split(/\r?\n/);
+      const headerEnd = lines.findIndex(line => /^\s*\[\s*(MEASURE|VIB|CH)\b/i.test(line));
 
       let currentDateTime = '';
       let currentMaxRpm = 6000;
       let frequencyRangeSpecified = false;
       let currentDeclaredBins = null;
+      let currentFrequencyUnit = 'UNKNOWN';
+      let currentNativeMax = null;
+      const metadata = {
+        fileType: /SPECTRUM BACKUP/i.test(cleanedText) ? 'SPECTRUM BACKUP' : 'UNKNOWN',
+        version: '', acquisitionSerial: '', displaySerial: '',
+        declaredMeasures: null, unitRaw: '',
+        sourceHeader: lines.slice(0, headerEnd < 0 ? 0 : headerEnd).join('\n').trim()
+      };
+      const headerFields = [
+        [/^VERSION\s*:\s*(.*)$/i, 'version'],
+        [/^ACQUISITION UNIT SN\s*:\s*(.*)$/i, 'acquisitionSerial'],
+        [/^DISPLAY UNIT SN\s*:\s*(.*)$/i, 'displaySerial'],
+        [/^UNIT\s*:\s*(.*)$/i, 'unitRaw'],
+        [/^NUMBER OF MEASURE\(S\)\s*:\s*(\d+)$/i, 'declaredMeasures']
+      ];
 
       const parsedChannels = [];
       let currentBlock = null;
@@ -996,6 +1123,12 @@
         const line = lines[i].trim();
         if (!line) continue;
 
+        const field = headerFields.map(([pattern, key]) => ({ match: line.match(pattern), key })).find(x => x.match);
+        if (field) {
+          metadata[field.key] = field.key === 'declaredMeasures' ? Number(field.match[1]) : field.match[1].trim();
+          continue;
+        }
+
         if (/DATE\s+AND\s+TIME\s*:/i.test(line)) {
           currentDateTime = line.replace(/^.*?DATE\s+AND\s+TIME\s*:\s*/i, '').trim();
           if (currentBlock) currentBlock.dateTime = currentDateTime;
@@ -1003,15 +1136,22 @@
         }
         if (/FREQUENCY\s*:/i.test(line)) {
           const normalizedFreqLine = line.replace(/,/g, '');
-          const match = normalizedFreqLine.match(/0\s*-\s*(\d+)/);
+          const match = normalizedFreqLine.match(/0\s*-\s*(\d+(?:\.\d+)?)\s*(RPM|HZ)?/i);
           if (match) {
-            const parsedMax = parseInt(match[1], 10);
+            const declaredUnit = parseAirvibUnits(metadata.unitRaw).frequencyUnit;
+            const axisUnit = (match[2] || declaredUnit).toUpperCase();
+            const nativeMax = Number(match[1]);
+            const parsedMax = axisUnit === 'HZ' ? nativeMax * 60 : nativeMax;
             if (!isNaN(parsedMax) && parsedMax > 0) {
               currentMaxRpm = parsedMax;
-              frequencyRangeSpecified = true;
+              currentFrequencyUnit = axisUnit;
+              currentNativeMax = nativeMax;
+              frequencyRangeSpecified = axisUnit === 'RPM' || axisUnit === 'HZ';
               if (currentBlock && currentBlock.values.length === 0) {
                 currentBlock.maxRpm = currentMaxRpm;
-                currentBlock.frequencyRangeSpecified = true;
+                currentBlock.frequencyRangeSpecified = frequencyRangeSpecified;
+                currentBlock.frequencyUnit = currentFrequencyUnit;
+                currentBlock.nativeMax = currentNativeMax;
               }
             }
           }
@@ -1049,6 +1189,10 @@
             maxRpm: currentMaxRpm,
             declaredBins: currentDeclaredBins,
             frequencyRangeSpecified,
+            frequencyUnit: currentFrequencyUnit,
+            nativeMax: currentNativeMax,
+            metadata: { ...metadata },
+            hasChannelHeader: true,
             negativeCount: 0,
             values: []
           };
@@ -1067,13 +1211,16 @@
                 maxRpm: currentMaxRpm,
                 declaredBins: currentDeclaredBins,
                 frequencyRangeSpecified,
+                frequencyUnit: currentFrequencyUnit,
+                nativeMax: currentNativeMax,
+                metadata: { ...metadata },
+                hasChannelHeader: false,
                 negativeCount: 0,
                 values: []
               };
             }
-            // 振動速度振幅 IPS 物理上必為非負值，將異常負值歸零防呆
             if (num < 0) currentBlock.negativeCount++;
-            currentBlock.values.push(Math.max(0, num));
+            currentBlock.values.push(num);
           }
         }
       }
@@ -1082,31 +1229,51 @@
       }
 
       return parsedChannels.map((ch) => {
+        const units = parseAirvibUnits(ch.metadata.unitRaw);
+        const frequencyUnit = ch.frequencyUnit === 'UNKNOWN' ? units.frequencyUnit : ch.frequencyUnit;
+        const unitConflict = units.unitRecognized && frequencyUnit !== units.frequencyUnit;
+        const plotEligible = units.amplitudeUnit === 'IPS' && ch.frequencyRangeSpecified &&
+          !unitConflict && ch.hasChannelHeader && ch.channel >= 1 && ch.channel <= 8;
         const actualBinCount = ch.declaredBins && ch.declaredBins > 0
           ? ch.declaredBins
           : (ch.values.length > 0 ? ch.values.length : 800);
         const binStep = ch.maxRpm / actualBinCount;
 
         const points = [];
-        const len = Math.min(ch.values.length, actualBinCount);
+        const len = plotEligible ? Math.min(ch.values.length, actualBinCount) : 0;
         for (let idx = 0; idx < len; idx++) {
           points.push({
             bin: idx,
             rpm: idx * binStep,
-            ips: ch.values[idx]
+            ips: Math.max(0, ch.values[idx])
           });
         }
-        const importWarnings = [];
-        if (!ch.frequencyRangeSpecified) importWarnings.push('未辨識到頻率範圍，暫用 6000 RPM，請確認單位與範圍');
-        if (ch.declaredBins && ch.values.length !== ch.declaredBins) {
-          importWarnings.push(`宣告 ${ch.declaredBins} bins，讀到 ${ch.values.length} 筆，繪圖使用 ${len} 筆`);
-        }
-        if (ch.negativeCount) importWarnings.push(`${ch.negativeCount} 筆負值已歸零，請確認資料`);
+        const qualityIssues = assessSpectrumQuality(ch);
+        if (!units.unitRecognized || unitConflict) qualityIssues.push({
+          code: 'unit-unknown', blocking: true, message: '單位缺失、無法辨識或與頻率標頭不一致'
+        });
+        if (!ch.hasChannelHeader || ch.channel < 1 || ch.channel > 8) qualityIssues.push({
+          code: 'channel-unknown', blocking: true, message: '量測通道標頭缺失或超出 CH1～CH8'
+        });
+        if (ch.metadata.declaredMeasures !== null && ch.metadata.declaredMeasures !== new Set(parsedChannels.map(item => item.measure)).size) qualityIssues.push({
+          code: 'measure-mismatch', blocking: true, message: '宣告量測筆數與辨識到的量測編號數不符'
+        });
+        const importWarnings = qualityIssues.map(issue => issue.message);
         const cleanName = fileName.replace(/\.txt$/i, '');
         return {
           id: `${cleanName}_M${ch.measure}_CH${ch.channel}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName,
           importWarnings,
+          qualityIssues,
+          amplitudeUnit: units.amplitudeUnit,
+          frequencyUnit,
+          plotEligible,
+          rawValues: ch.values.slice(),
+          sensorLocation: '',
+          metadata: {
+            ...ch.metadata, nativeMaxFrequency: ch.nativeMax,
+            binCountSource: ch.declaredBins ? 'declared' : 'observed'
+          },
           cleanName,
           measure: ch.measure,
           label: `${cleanName} · CH${ch.channel} (0-${ch.maxRpm / 1000}k)`,
@@ -1115,7 +1282,7 @@
           binCount: actualBinCount,
           binStep,
           channel: ch.channel,
-          visible: true,
+          visible: plotEligible,
           color: CHANNEL_COLORS[(Math.max(1, ch.channel) - 1) % CHANNEL_COLORS.length],
           points
         };
@@ -1543,6 +1710,40 @@
     /**
      * 6. 通道圖層列表渲染（依 CH1 ~ CH8 排列，支援基準通道標定與「全選」按鈕顯示控制）
      */
+    function formatRecordLabel(ds) {
+      const range = ds.metadata.nativeMaxFrequency === null ? '頻段未知' : `0–${ds.maxRpm.toLocaleString()} RPM`;
+      return `${ds.fileName} · M${ds.measure} · CH${ds.channel} · ${range} · ${ds.amplitudeUnit}`;
+    }
+
+    function renderRawInspector() {
+      const panel = document.getElementById('raw-inspector');
+      const select = document.getElementById('raw-record');
+      panel.hidden = state.datasets.length === 0;
+      if (!state.datasets.some(ds => ds.id === state.rawRecordId)) {
+        state.rawRecordId = state.datasets.find(ds => ds.visible)?.id || state.datasets[0]?.id || null;
+      }
+      select.replaceChildren();
+      state.datasets.forEach(ds => select.add(new Option(formatRecordLabel(ds), ds.id)));
+      select.value = state.rawRecordId || '';
+      const ds = state.datasets.find(item => item.id === state.rawRecordId);
+      const body = document.getElementById('raw-samples');
+      const status = document.getElementById('raw-status');
+      body.replaceChildren();
+      const samples = topIpsSamples(ds);
+      status.textContent = !ds ? '' : ds.amplitudeUnit !== 'IPS'
+        ? '此紀錄的振幅單位不是 IPS，無法列出 IPS 數值。'
+        : samples.length ? '' : '此紀錄沒有可顯示的 IPS 數值。';
+      samples.forEach(sample => {
+        const row = document.createElement('tr');
+        [sample.bin, Number.isFinite(sample.rpm) ? sample.rpm.toLocaleString() : '未知', sample.ips].forEach(value => {
+          const cell = document.createElement('td');
+          cell.textContent = String(value);
+          row.appendChild(cell);
+        });
+        body.appendChild(row);
+      });
+    }
+
     function renderChannelLayers() {
       const container = document.getElementById('channel-layers-list');
       const countBadge = document.getElementById('loaded-files-count');
@@ -1554,15 +1755,21 @@
       if (state.baselineDatasetId && !state.datasets.some(d => d.id === state.baselineDatasetId)) {
         state.baselineDatasetId = null;
       }
+      renderRawInspector();
+      const qualityNote = document.getElementById('print-quality-note');
+      const flagged = state.datasets.filter(ds => ds.qualityIssues && ds.qualityIssues.length);
+      const qualityMessages = [...new Set(flagged.flatMap(ds => ds.qualityIssues.map(issue => issue.message)))];
+      qualityNote.textContent = flagged.length
+        ? `資料品質警告（${flagged.length} 筆）：${qualityMessages.join('；')}。相關資料不參與基準比較。`
+        : '';
 
       const totalCount = state.datasets.length;
       const visibleCount = state.datasets.filter(d => d.visible).length;
-      countBadge.textContent = (totalCount > 0 && visibleCount < totalCount)
-        ? `${visibleCount}/${totalCount} 顯示`
-        : `${totalCount} 通道`;
+      const channelCount = new Set(state.datasets.map(ds => ds.channel)).size;
+      countBadge.textContent = `${totalCount} 紀錄 · ${channelCount} 通道`;
 
       if (showAllBtn) {
-        showAllBtn.classList.toggle('hidden', !(totalCount > 0 && visibleCount < totalCount));
+        showAllBtn.classList.toggle('hidden', !state.datasets.some(ds => ds.plotEligible && !ds.visible));
       }
 
       if (totalCount === 0) {
@@ -1572,8 +1779,8 @@
 
       const showBaselineBtn = totalCount >= 2;
 
-      container.innerHTML = state.datasets.map(ds => {
-        const locName = getChannelLocationName(ds.channel);
+      container.innerHTML = state.datasets.map((ds, index) => {
+        const locName = getDatasetLocation(ds);
         const safeId = escapeHTML(ds.id);
         const safeFileName = escapeHTML(ds.fileName);
         const safeDateTime = escapeHTML(ds.dateTime);
@@ -1581,23 +1788,26 @@
         const safeColor = escapeHTML(ds.color);
         const isBaseline = state.baselineDatasetId === ds.id;
 
-        return `
+        const groupHeading = index === 0 || state.datasets[index - 1].channel !== ds.channel
+          ? `<div class="pt-1 text-[11px] font-semibold text-slate-600">CH${ds.channel} · ${state.datasets.filter(item => item.channel === ds.channel).length} 筆紀錄</div>`
+          : '';
+        return `${groupHeading}
           <div class="p-2.5 rounded-lg border transition ${
             isBaseline
               ? 'bg-amber-50/40 border-amber-400 shadow-2xs'
               : ds.visible
                 ? 'bg-white border-slate-300 shadow-2xs'
-                : 'bg-slate-50 border-slate-200 opacity-60'
+                : 'bg-slate-50 border-slate-200'
           }">
             <div class="flex items-start justify-between gap-2">
               <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
-                <input type="checkbox" data-toggle-ds="${safeId}" ${ds.visible ? 'checked' : ''} class="mt-0.5 rounded text-cyan-600 focus:ring-0 shrink-0" />
+                <input type="checkbox" data-toggle-ds="${safeId}" ${ds.visible ? 'checked' : ''} ${ds.plotEligible ? '' : 'disabled'} class="mt-0.5 rounded text-cyan-600 focus:ring-0 shrink-0" />
                 <span class="w-3 h-3 rounded-full shrink-0 mt-0.5 border border-white shadow-2xs" style="background-color: ${safeColor}"></span>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[10px] font-mono-num font-bold px-1.5 py-0.2 rounded bg-slate-800 text-white">CH${ds.channel}</span>
-                    <span class="text-xs font-bold text-slate-900 break-all">${safeFileName}</span>
-                    <span class="text-[10px] font-mono-num font-semibold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">0–${ds.maxRpm.toLocaleString()} RPM</span>
+                    <span class="text-xs font-bold text-slate-900 break-all">${safeFileName}</span><span class="text-[10px]">M${ds.measure} · ${escapeHTML(ds.amplitudeUnit)}</span>
+                    <span class="text-[10px] font-mono-num font-semibold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">${ds.metadata.nativeMaxFrequency === null ? '頻段未知' : `0–${ds.maxRpm.toLocaleString()} RPM`}</span>
                     ${isBaseline ? '<span class="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-500 text-white">基準線</span>' : ''}
                   </div>
                   <div class="text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1605,6 +1815,8 @@
                     <span class="font-mono-num">${ds.binCount} Bins (${Number(ds.binStep.toFixed(2))} RPM/bin)</span>
                     ${safeDateTime ? `<span>·</span><span class="font-mono-num">${safeDateTime}</span>` : ''}
                   </div>
+                  ${ds.plotEligible ? '' : '<div class="mt-1 text-[11px] text-slate-600">僅原始紀錄檢視，未加入 IPS 主圖。</div>'}
+                  ${ds.qualityIssues.length ? `<div class="mt-1 text-[11px] text-amber-800">資料品質警告：${ds.qualityIssues.map(issue => escapeHTML(issue.message)).join('；')}</div>` : ''}
                 </div>
               </label>
               <div class="flex items-center gap-1 shrink-0">
@@ -1613,7 +1825,7 @@
                     isBaseline
                       ? 'bg-amber-500 text-white border-amber-600'
                       : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border-slate-200'
-                  }" title="設為維修前基準通道（2D/3D 以虛線區分並自動計算 ΔIPS 變化率）">
+                  }" title="設為比較基準；可跨通道選擇並確認感測器位置">
                     ${isBaseline ? '取消基準' : '設為基準'}
                   </button>
                 ` : ''}
@@ -1622,6 +1834,9 @@
                 </button>
               </div>
             </div>
+            <label class="mt-2 block text-[11px] text-slate-600">此筆紀錄的感測器位置
+              <input type="text" data-location-ds="${safeId}" value="${safeLocName}" placeholder="依本次安裝位置填寫" class="mt-0.5 w-full rounded border border-slate-300 px-2 py-1" />
+            </label>
           </div>
         `;
       }).join('');
@@ -1630,10 +1845,25 @@
         lucide.createIcons();
       }
 
+      container.querySelectorAll('[data-location-ds]').forEach(input => {
+        input.addEventListener('input', () => {
+          const ds = state.datasets.find(item => item.id === input.dataset.locationDs);
+          if (!ds) return;
+          ds.sensorLocation = input.value.trim();
+        });
+        input.addEventListener('change', () => {
+          syncActiveViews();
+          updateTopPeaksTable();
+          if (state.viewMode === '3d') rebuild3DScene();
+        });
+      });
+
       container.querySelectorAll('[data-toggle-ds]').forEach(cb => {
         cb.addEventListener('change', (e) => {
           const ds = state.datasets.find(d => d.id === e.target.dataset.toggleDs);
           if (ds) ds.visible = e.target.checked;
+          if (ds && e.target.checked) state.rawRecordId = ds.id;
+          state.peakPage = 0;
           renderChannelLayers();
           syncActiveViews();
           updateTopPeaksTable();
@@ -2641,10 +2871,6 @@
       const pk = state.selectedPeak;
       const fullOrders = pk.rpm > 0 ? getDynamicHarmonicOrders(pk.rpm, maxDomainRpm) : [1];
       const highestOrder = fullOrders[fullOrders.length - 1];
-      const baselineDs = state.baselineDatasetId
-        ? state.datasets.find(d => d.id === state.baselineDatasetId)
-        : null;
-
       if (cardTitle) {
         cardTitle.textContent = `峰值倍頻分析 (0.5X ~ ${highestOrder}X 滿版) 與傳動部件對照表`;
       }
@@ -2666,13 +2892,8 @@
           if (amp > maxAmpAtOrder) maxAmpAtOrder = amp;
         });
 
-        let baselineAmp = null;
-        if (baselineDs && targetRpm <= baselineDs.maxRpm) {
-          baselineAmp = getDatasetAmplitudeNearRpm(baselineDs, targetRpm);
-        }
-
         const isCoreOrder = [0.5, 1, 2, 3, 4, 5].includes(o);
-        return { o, targetRpm, maxAmpAtOrder, baselineAmp, isCoreOrder };
+        return { o, targetRpm, maxAmpAtOrder, isCoreOrder };
       });
 
       const printKeepSet = new Set();
@@ -2692,7 +2913,7 @@
           : '';
       }
 
-      grid.innerHTML = evaluatedOrders.map(({ o, targetRpm, maxAmpAtOrder, baselineAmp }) => {
+      grid.innerHTML = evaluatedOrders.map(({ o, targetRpm, maxAmpAtOrder }) => {
         const orderMatches = matchFrequencyToDrivetrain(targetRpm);
         const matchTag = orderMatches.length > 0
           ? `<div class="mt-1 text-[10px] font-semibold text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200 truncate" title="${escapeHTML(orderMatches[0].fullName)} ${escapeHTML(orderMatches[0].orderTag)}">
@@ -2700,14 +2921,6 @@
              </div>`
           : `<div class="mt-1 text-[10px] text-slate-400 truncate">無直接軸系階次</div>`;
 
-        let deltaTag = '';
-        if (baselineAmp !== null && baselineAmp > 0.005 && maxAmpAtOrder > 0) {
-          const pctChange = ((maxAmpAtOrder - baselineAmp) / baselineAmp) * 100;
-          if (Math.abs(pctChange) >= 1) {
-            const isImproved = pctChange < 0;
-            deltaTag = `<span class="ml-1 text-[10px] font-mono-num font-bold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="相較基準線 ${baselineAmp.toFixed(4)} IPS">(${pctChange > 0 ? '+' : ''}${pctChange.toFixed(0)}%)</span>`;
-          }
-        }
 
         const isPrimary = o === 1;
         const isAlarm = maxAmpAtOrder > 0.25;
@@ -2737,7 +2950,7 @@
             </div>
             <div class="text-sm font-bold font-mono-num text-slate-900 mt-0.5">${Math.round(targetRpm).toLocaleString()} <span class="text-[10px] font-normal text-slate-500">RPM</span></div>
             <div class="text-xs font-mono-num font-semibold ${ampTextColor}">
-              ${maxAmpAtOrder.toFixed(4)} IPS${deltaTag}
+              <span class="font-sans text-[10px] text-slate-500">可見通道最大值</span> ${maxAmpAtOrder.toFixed(4)} IPS
             </div>
             ${matchTag}
           </div>
@@ -2752,10 +2965,24 @@
       const tbody = document.getElementById('top-peaks-tbody');
       if (!tbody) return;
       const visibleDatasets = state.datasets.filter(d => d.visible);
-      const baselineDs = state.baselineDatasetId
-        ? state.datasets.find(d => d.id === state.baselineDatasetId)
-        : null;
       const mainRotor1R = getMainRotor1RRpm();
+      const recordSelect = document.getElementById('peak-record');
+      if (state.peakRecordId !== 'all' && !visibleDatasets.some(ds => ds.id === state.peakRecordId)) {
+        state.peakRecordId = 'all';
+        state.peakPage = 0;
+      }
+      recordSelect.replaceChildren(new Option('所有可見紀錄', 'all'));
+      visibleDatasets.forEach(ds => recordSelect.add(new Option(formatRecordLabel(ds), ds.id)));
+      recordSelect.value = state.peakRecordId;
+      recordSelect.disabled = !visibleDatasets.length;
+      document.getElementById('peak-sort').value = state.peakSort;
+      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
+      const scope = state.peakRecordId === 'all' ? visibleDatasets : visibleDatasets.filter(ds => ds.id === state.peakRecordId);
+      const page = buildPeakPage(scope, xMinVis, xMaxVis, state.highpassRpm, state.peakSort, state.peakPage);
+      state.peakPage = page.page;
+      document.getElementById('peak-page-status').textContent = `${page.total} 個峰值 · ${page.page + 1} / ${page.pages}`;
+      document.getElementById('peak-prev').disabled = page.page === 0;
+      document.getElementById('peak-next').disabled = page.page >= page.pages - 1;
 
       if (visibleDatasets.length === 0) {
         tbody.innerHTML = state.datasets.length > 0
@@ -2764,18 +2991,19 @@
         return;
       }
 
-      const [xMinVis, xMaxVis] = getActiveVisibleRpmRange();
-      const top10 = extractGlobalTopPeaksInWindow(visibleDatasets, xMinVis, xMaxVis, 10);
+      const peaks = state.isPrinting
+        ? extractGlobalTopPeaksInWindow(visibleDatasets, xMinVis, xMaxVis, 10)
+        : page.rows;
 
-      if (top10.length === 0) {
+      if (peaks.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" class="py-5 text-center text-slate-500 font-sans">目前顯示頻段內無有效局部峰值</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = top10.map((pk) => {
+      tbody.innerHTML = peaks.map((pk) => {
         const sev = classifyVibrationSeverity(pk.ips);
         const matches = matchFrequencyToDrivetrain(pk.rpm);
-        const locName = getChannelLocationName(pk.channel);
+        const locName = getDatasetLocation(pk.dsId);
         const isSubSync = pk.rpm >= 100 && pk.rpm <= 450;
 
         const safeChannelLabel = escapeHTML(pk.channelLabel);
@@ -2787,20 +3015,6 @@
           : pk.ips >= 0.10
             ? 'text-amber-700'
             : 'text-slate-900';
-
-        let baselineCompareHtml = '';
-        if (baselineDs && pk.dsId !== baselineDs.id && pk.rpm <= baselineDs.maxRpm) {
-          const baseAmp = getDatasetAmplitudeNearRpm(baselineDs, pk.rpm);
-          if (baseAmp > 0.005) {
-            const pctChange = ((pk.ips - baseAmp) / baseAmp) * 100;
-            const isImproved = pctChange < 0;
-            baselineCompareHtml = `
-              <div class="text-[10px] font-semibold ${isImproved ? 'text-emerald-600' : 'text-rose-600'}" title="基準線原始 Bin 最大振幅: ${baseAmp.toFixed(4)} IPS">
-                vs 基準: ${pctChange > 0 ? '+' : ''}${pctChange.toFixed(1)}%
-              </div>
-            `;
-          }
-        }
 
         const orderSubHtml = (mainRotor1R && mainRotor1R > 0)
           ? `<div class="text-[10px] text-slate-400 font-normal">${(pk.rpm / mainRotor1R).toFixed(2)}X</div>`
@@ -2832,7 +3046,6 @@
             </td>
             <td class="py-2 px-3 text-right font-bold ${ipsColorClass}">
               <div>${pk.ips.toFixed(4)}</div>
-              ${baselineCompareHtml}
             </td>
             <td class="py-2 px-3 font-sans">
               <span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${sev.badgeClass}">${escapeHTML(sev.label)}</span>
@@ -3688,7 +3901,7 @@
         dataGroup.add(chGuide);
 
         // 取消 8 字截斷，完整顯示中文測點名稱並自動外移避免遮擋背牆
-        const locTag = getChannelLocationName(ds.channel);
+        const locTag = getDatasetLocation(ds);
         const chLabelText = locTag ? `CH${ds.channel} · ${locTag}` : `CH${ds.channel}`;
         const chSprite = createTextSprite(chLabelText, {
           font: 'bold 22px "JetBrains Mono", "Inter", "Microsoft JhengHei", sans-serif',
@@ -3990,7 +4203,7 @@
         const { ds, zPos } = info;
         const safeColor = escapeHTML(ds.color);
         const hiColor = escapeHTML(getHighlightTextColor(ds.color));
-        const locName = getChannelLocationName(ds.channel);
+        const locName = getDatasetLocation(ds);
         const locSuffix = locName ? ` · ${escapeHTML(locName)}` : '';
         const isPrimary = ds.id === primaryDsId;
         const inChannelRange = targetRpm >= 0 && targetRpm <= ds.maxRpm + ds.binStep * 0.5;
@@ -4438,6 +4651,22 @@
         }
       }
 
+      const locationSection = document.getElementById('print-sensor-locations');
+      const locationBody = document.getElementById('print-sensor-location-rows');
+      const locations = sensorLocationReportRows(state.datasets);
+      locationSection.hidden = locations.length === 0;
+      locationBody.replaceChildren();
+      locations.forEach(record => {
+        const row = document.createElement('tr');
+        [`CH${record.channel}`, `${record.fileName} · M${record.measure}`, record.location,
+          record.visible ? '顯示中' : '未顯示'].forEach(value => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+        locationBody.appendChild(row);
+      });
+
       const legendEl = document.getElementById('print-channel-legend');
       if (legendEl) {
         if (visibleDatasets.length === 0) {
@@ -4446,7 +4675,6 @@
             : '<div class="col-span-2 text-slate-400">目前圖表已清除（無顯示中通道）</div>';
         } else {
           legendEl.innerHTML = visibleDatasets.map(ds => {
-            const loc = getChannelLocationName(ds.channel);
             let peakPt = { rpm: 0, ips: 0 };
             for (let i = 0; i < ds.points.length; i++) {
               const p = ds.points[i];
@@ -4461,7 +4689,7 @@
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${escapeHTML(ds.color)}"></span>
                   <span class="font-bold font-mono-num">CH${ds.channel}</span>
                   ${isBase ? '<span class="text-[8px] px-1 rounded bg-amber-100 text-amber-800 border border-amber-300">基準</span>' : ''}
-                  <span class="truncate">${escapeHTML(ds.fileName)}${loc ? ` · ${escapeHTML(loc)}` : ''}</span>
+                  <span class="truncate">${escapeHTML(ds.fileName)}</span>
                 </div>
                 <span class="font-mono-num shrink-0 text-slate-600">Peak ${peakPt.ips.toFixed(4)} IPS @ ${Math.round(peakPt.rpm).toLocaleString()}</span>
               </div>
@@ -4477,6 +4705,7 @@
 
       const printW = 980;
       const printH = 260;
+      updateTopPeaksTable();
       initChart2D(printW, printH);
     }
 
@@ -4487,12 +4716,14 @@
       if (harmSummary) harmSummary.style.display = '';
       applyPanoramaState();
       setViewMode(state.viewMode);
+      updateTopPeaksTable();
     }
 
     /**
      * 16A. 清除頻譜顯示（僅將 ds.visible 設為 false，保留左側已載入的 .TXT 檔案清單）
      */
     function clearSpectrumDisplay() {
+      state.peakPage = 0;
       state.datasets.forEach(ds => {
         ds.visible = false;
       });
@@ -4536,8 +4767,10 @@
      */
     function resetAllData() {
       document.getElementById('import-summary').hidden = true;
-      document.getElementById('import-summary-list').replaceChildren();
-      document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
+      document.getElementById('import-summary-message').textContent = '';
+      document.getElementById('import-summary-warning').textContent = '';
+      document.getElementById('import-summary-warning').hidden = true;
+      document.querySelectorAll('.meta-input').forEach(inp => {
         inp.value = '';
       });
 
@@ -4546,6 +4779,9 @@
       state.lastEditedRawValue = '';
       state.activeShaftIds = new Set(['A', 'G', 'I']);
       state.datasets = [];
+      state.peakRecordId = 'all';
+      state.peakSort = 'amplitude';
+      state.peakPage = 0;
       state.baselineDatasetId = null;
       state.highpassRpm = 0;
       state.yMaxMode = 'auto';
@@ -4602,17 +4838,14 @@
      */
     function showImportSummary(results) {
       const section = document.getElementById('import-summary');
-      const list = document.getElementById('import-summary-list');
-      list.replaceChildren();
-      results.forEach(({ name, channels, error }) => {
-        const item = document.createElement('li');
-        const warnings = channels.flatMap(ch => ch.importWarnings.map(w => `CH${ch.channel} · ${w}`));
-        const details = error || (channels.length
-          ? `已載入 ${channels.length} 個通道${warnings.length ? '；' + warnings.join('；') : ''}`
-          : '未辨識到頻譜資料');
-        item.textContent = `${name} · ${details}`;
-        list.appendChild(item);
-      });
+      const message = document.getElementById('import-summary-message');
+      const warning = document.getElementById('import-summary-warning');
+      const channelCount = results.reduce((count, result) => count + result.channels.length, 0);
+      const failedCount = results.filter(result => result.error || !result.channels.length).length;
+      const warnings = [...new Set(results.flatMap(result => result.channels.flatMap(ch => ch.importWarnings)))];
+      message.textContent = `本次匯入 ${channelCount} 筆頻譜紀錄，涵蓋 ${new Set(results.flatMap(result => result.channels.map(ds => ds.channel))).size} 個通道${failedCount ? `，${failedCount} 個檔案讀取失敗或未辨識到頻譜資料` : ''}。`;
+      warning.textContent = warnings.length ? `資料警告：${warnings.join('；')}` : '';
+      warning.hidden = warnings.length === 0;
       section.hidden = false;
     }
 
@@ -4672,7 +4905,7 @@
       }
 
       // 確保所有輸入框初始為全空白狀態
-      document.querySelectorAll('.meta-input, .ch-loc-input').forEach(inp => {
+      document.querySelectorAll('.meta-input').forEach(inp => {
         inp.value = '';
       });
 
@@ -4680,15 +4913,6 @@
       renderChannelLayers();
       initChart2D();
       updateZoomPresetUI();
-
-      // CH1 ~ CH8 位置輸入即時連動左側圖層、Top 10 表格與 3D 完整中文標籤
-      document.querySelectorAll('.ch-loc-input').forEach(inp => {
-        inp.addEventListener('input', () => {
-          renderChannelLayers();
-          updateTopPeaksTable();
-          if (state.viewMode === '3d') rebuild3DScene();
-        });
-      });
 
       // 2D / 3D 模式切換按鈕
       document.querySelectorAll('.view-mode-btn').forEach(btn => {
@@ -4725,10 +4949,32 @@
         }
       });
 
-      // 全選顯示已載入通道
+      document.getElementById('peak-record').addEventListener('change', event => {
+        state.peakRecordId = event.target.value;
+        state.peakPage = 0;
+        updateTopPeaksTable();
+      });
+      document.getElementById('peak-sort').addEventListener('change', event => {
+        state.peakSort = event.target.value;
+        state.peakPage = 0;
+        updateTopPeaksTable();
+      });
+      document.getElementById('peak-prev').addEventListener('click', () => {
+        state.peakPage--;
+        updateTopPeaksTable();
+      });
+      document.getElementById('peak-next').addEventListener('click', () => {
+        state.peakPage++;
+        updateTopPeaksTable();
+      });
+      document.getElementById('raw-record').addEventListener('change', (event) => {
+        state.rawRecordId = event.target.value;
+        renderRawInspector();
+      });
       document.getElementById('btn-show-all-channels').addEventListener('click', () => {
+        state.peakPage = 0;
         state.datasets.forEach(ds => {
-          ds.visible = true;
+          ds.visible = ds.plotEligible;
         });
         renderChannelLayers();
         syncActiveViews();
